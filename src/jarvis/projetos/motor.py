@@ -130,15 +130,17 @@ def _descreve_bloqueio(item: dict[str, object]) -> str:
 def binario_claude() -> str | None:
     """Caminho do executavel do agente, ou None se nao achar.
 
-    Procura o ``claude.exe`` dentro do pacote instalado do npm (o executavel real;
-    o shim do npm engole argumentos). Acha pelo npm global, pelo PATH e, por fim,
-    na pasta do npm do usuario.
+    Procura o executavel real dentro do pacote instalado do npm (o shim do npm
+    engole argumentos). Acha pelo npm global, pelo PATH e, por fim, na pasta do
+    npm do usuario. No Windows o executavel e' ``claude.exe``; no Linux, o script
+    ``claude`` (que e' o mesmo programa).
     """
+    executavel = "claude.exe" if os.name == "nt" else "Claude Opus 5.5"
     candidatos: list[Path] = []
     npm = shutil.which("npm")
     if npm:
         raiz = Path(npm).resolve().parent.parent / "node_modules" / NOME_PACOTE_CLAUDE
-        candidatos.append(raiz / "bin" / "claude.exe")
+        candidatos.append(raiz / "bin" / executavel)
     for prefixo in (os.environ.get("APPDATA", ""), os.environ.get("LOCALAPPDATA", "")):
         if prefixo:
             candidatos.append(
@@ -148,7 +150,7 @@ def binario_claude() -> str | None:
                 / "node_modules"
                 / NOME_PACOTE_CLAUDE
                 / "bin"
-                / "claude.exe"
+                / executavel
             )
             candidatos.append(
                 Path(prefixo) / "npm" / "node_modules" / NOME_PACOTE_CLAUDE / "bin" / "claude.exe"
@@ -165,11 +167,12 @@ def _orca_executavel() -> str:
     achado = shutil.which("orca")
     if achado:
         return achado
-    for prefixo in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", "")):
-        if prefixo:
-            candidato = Path(prefixo) / "Programs" / "orca" / "resources" / "bin" / "orca.exe"
-            if candidato.is_file():
-                return str(candidato)
+    if os.name == "nt":
+        for prefixo in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", "")):
+            if prefixo:
+                candidato = Path(prefixo) / "Programs" / "orca" / "resources" / "bin" / "orca.exe"
+                if candidato.is_file():
+                    return str(candidato)
     return "orca"
 
 
