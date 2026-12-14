@@ -2104,8 +2104,8 @@
   // ---------------- permissoes (mesmo modelo do Python: tools/permissoes.py)
   // Tudo desligado por padrao; valor estranho vira desligado.
   const NIVEIS_ARQUIVOS = ["nenhum", "ler", "ler_gravar", "ler_gravar_excluir"];
-  const CHAVES_PERM = ["apps", "internet", "email", "outros_drives"];
-  const PERM_DESLIGADO = { arquivos: "nenhum", apps: false, internet: false, email: false, outros_drives: false };
+  const CHAVES_PERM = ["apps", "internet", "email", "outros_drives", "terminais", "observatorio", "vps"];
+  const PERM_DESLIGADO = { arquivos: "nenhum", apps: false, internet: false, email: false, outros_drives: false, terminais: false, observatorio: false, vps: false };
   function normalizarPermissoes(bruto) {
     const b = bruto && typeof bruto === "object" ? bruto : {};
     const p = { arquivos: NIVEIS_ARQUIVOS.includes(b.arquivos) ? b.arquivos : "nenhum" };
@@ -2126,6 +2126,9 @@
       { id: "internet", rotulo: "Abrir sites e pesquisar", descricao: "Abre sites e faz pesquisas no navegador." },
       { id: "email", rotulo: "Preparar e-mails", descricao: "Deixa o e-mail pronto no seu programa de e-mail. Quem envia é você." },
       { id: "outros_drives", rotulo: "Outros discos", descricao: "Também mexe em outros discos, como D: ou pendrive. Desligado: só nas suas pastas." },
+      { id: "terminais", rotulo: "Motor de tarefas (terminal local)", descricao: "Entrega uma tarefa a um agente que trabalha num terminal novo do Orca, nesta máquina." },
+      { id: "observatorio", rotulo: "Memória do Obsidian", descricao: "Lê as notas dos projetos e registra o resultado das tarefas nelas." },
+      { id: "vps", rotulo: "Hosts remotos (VPS)", descricao: "Entrega tarefas a um agente que trabalha numa VPS, por SSH ou pelo Orca remoto." },
     ],
     sempre_bloqueado: [
       "Arquivos de chave e senha (.env e afins)", "Pasta do Windows", "Arquivos de Programas", "ProgramData",

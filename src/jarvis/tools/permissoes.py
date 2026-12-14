@@ -3,13 +3,16 @@
 Modelo (nomes fixos, guardado em ``preferencias.json`` na chave ``"permissoes"``)::
 
     {"arquivos": "nenhum" | "ler" | "ler_gravar" | "ler_gravar_excluir",
-     "apps": bool, "internet": bool, "email": bool, "outros_drives": bool}
+     "apps": bool, "internet": bool, "email": bool, "outros_drives": bool,
+     "terminais": bool, "observatorio": bool, "vps": bool}
 
 Regras:
 - PADRAO TUDO DESLIGADO. Sem chave no arquivo, arquivo corrompido ou valor estranho: desligado.
 - So ``current_time`` e sempre liberada.
 - Ferramenta que nao esta no mapa ``EXIGENCIAS`` fica bloqueada (lista fechada).
 - ``outros_drives`` e um modificador aplicado no caminho (``PathGuard``), nao uma ferramenta.
+- ``terminais`` liga o motor de tarefas (terminal local); ``vps`` liga o motor em host
+  remoto; ``observatorio`` liga a memoria do Obsidian (ler e escrever notas).
 
 Este modulo nao le disco: quem le e grava e ``jarvis.ui.preferencias``. Nada aqui levanta
 excecao para quem chama.
@@ -30,10 +33,22 @@ CHAVE_APPS = "apps"
 CHAVE_INTERNET = "internet"
 CHAVE_EMAIL = "email"
 CHAVE_OUTROS_DRIVES = "outros_drives"
+# Motor de tarefas: terminal local, memoria do Obsidian e host remoto.
+CHAVE_TERMINAIS = "terminais"
+CHAVE_OBSERVATORIO = "observatorio"
+CHAVE_VPS = "vps"
 
 # Niveis de Arquivos, do menor para o maior (cada um inclui os anteriores).
 NIVEIS_ARQUIVOS: tuple[str, ...] = ("nenhum", "ler", "ler_gravar", "ler_gravar_excluir")
-CHAVES_BOOL: tuple[str, ...] = (CHAVE_APPS, CHAVE_INTERNET, CHAVE_EMAIL, CHAVE_OUTROS_DRIVES)
+CHAVES_BOOL: tuple[str, ...] = (
+    CHAVE_APPS,
+    CHAVE_INTERNET,
+    CHAVE_EMAIL,
+    CHAVE_OUTROS_DRIVES,
+    CHAVE_TERMINAIS,
+    CHAVE_OBSERVATORIO,
+    CHAVE_VPS,
+)
 CHAVES: tuple[str, ...] = (CHAVE_ARQUIVOS, *CHAVES_BOOL)
 
 PADRAO: Mapping[str, Any] = types.MappingProxyType(
@@ -43,15 +58,21 @@ PADRAO: Mapping[str, Any] = types.MappingProxyType(
         CHAVE_INTERNET: False,
         CHAVE_EMAIL: False,
         CHAVE_OUTROS_DRIVES: False,
+        CHAVE_TERMINAIS: False,
+        CHAVE_OBSERVATORIO: False,
+        CHAVE_VPS: False,
     }
 )
 
 # ------------------------------------------------------- ferramenta -> exigencia
 # Cada exigencia e (chave, valor minimo). Para "arquivos", o valor e o nivel minimo; para as
 # outras, True. None = sempre liberada.
+# Uma exigencia pode ser uma LISTA de pares: basta UM deles valer (o motor de tarefas
+# pode rodar no terminal local ou num host remoto).
 _LER = (CHAVE_ARQUIVOS, "ler")
 _GRAVAR = (CHAVE_ARQUIVOS, "ler_gravar")
 _EXCLUIR = (CHAVE_ARQUIVOS, "ler_gravar_excluir")
+_MOTOR = ((CHAVE_TERMINAIS, True), (CHAVE_VPS, True))
 EXIGENCIAS: Mapping[str, tuple[str, Any] | None] = types.MappingProxyType(
     {
         "current_time": None,
@@ -77,6 +98,8 @@ EXIGENCIAS: Mapping[str, tuple[str, Any] | None] = types.MappingProxyType(
         "write_word_document": _GRAVAR,
         # arquivos: excluir (a janela Sim/Nao continua obrigatoria)
         "delete_to_trash": _EXCLUIR,
+        # motor de tarefas: o agente roda num terminal novo (local ou remoto)
+        "delegar_tarefa": _MOTOR,
     }
 )
 
@@ -99,6 +122,7 @@ NOMES_AMIGAVEIS: Mapping[str, str] = types.MappingProxyType(
         "create_text_file": "criar arquivos de texto",
         "write_word_document": "criar documentos do Word",
         "delete_to_trash": "mandar arquivos para a Lixeira",
+        "delegar_tarefa": "encaminhar tarefas para um agente",
     }
 )
 NOME_DESCONHECIDO = "ação desconhecida"
@@ -139,6 +163,18 @@ DESCRICOES_CHAVES: Mapping[str, tuple[str, str]] = types.MappingProxyType(
         CHAVE_OUTROS_DRIVES: (
             "Outros discos",
             "Também mexe em outros discos, como D: ou pendrive. Desligado: só nas suas pastas.",
+        ),
+        CHAVE_TERMINAIS: (
+            "Motor de tarefas (terminal local)",
+            "Entrega uma tarefa a um agente que trabalha num terminal novo do Orca, nesta máquina.",
+        ),
+        CHAVE_OBSERVATORIO: (
+            "Memória do Obsidian",
+            "Lê as notas dos projetos e registra o resultado das tarefas nelas.",
+        ),
+        CHAVE_VPS: (
+            "Hosts remotos (VPS)",
+            "Entrega tarefas a um agente que trabalha numa VPS, por SSH ou pelo Orca remoto.",
         ),
     }
 )
@@ -198,6 +234,16 @@ def nome_amigavel(ferramenta: str) -> str:
     return NOMES_AMIGAVEIS.get(ferramenta, NOME_DESCONHECIDO)
 
 
+def _exige(atuais: dict[str, Any], exigencia: tuple[str, Any]) -> bool:
+    """True quando a exigencia (uma ou varias) vale com estas permissoes."""
+    if isinstance(exigencia, tuple) and exigencia and isinstance(exigencia[0], tuple):
+        return any(_exige(atuais, item) for item in exigencia)
+    chave, minimo = exigencia
+    if chave == CHAVE_ARQUIVOS:
+        return NIVEIS_ARQUIVOS.index(atuais[CHAVE_ARQUIVOS]) >= NIVEIS_ARQUIVOS.index(minimo)
+    return atuais[chave] is True
+
+
 def permitido(ferramenta: str, permissoes: object) -> bool:
     """True se a ferramenta pode rodar com estas permissoes (lista fechada).
 
@@ -210,11 +256,7 @@ def permitido(ferramenta: str, permissoes: object) -> bool:
     exigencia = EXIGENCIAS[ferramenta]
     if exigencia is None:
         return True
-    atuais = normalizar(permissoes)
-    chave, minimo = exigencia
-    if chave == CHAVE_ARQUIVOS:
-        return NIVEIS_ARQUIVOS.index(atuais[CHAVE_ARQUIVOS]) >= NIVEIS_ARQUIVOS.index(minimo)
-    return atuais[chave] is True
+    return _exige(normalizar(permissoes), exigencia)
 
 
 def mensagem_bloqueio(ferramenta: str) -> str:

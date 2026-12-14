@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -108,6 +109,9 @@ class ToolRegistry:
         self._permissoes_atuais = permissoes_atuais or _permissoes_salvas
         # O log apaga o valor exato das chaves em uso, qualquer que seja o formato delas.
         registrar_segredos(settings.api_key, settings.elevenlabs_api_key)
+        # A chave do Avello (o gateway do agente) tambem some do log, caso ela passe
+        # pelo ambiente do Jarvis.
+        registrar_segredos(os.environ.get("ANTHROPIC_AUTH_TOKEN", ""))
         # A pasta de dados do usuario guarda as chaves (.env): nenhuma acao mexe nela.
         # "Outros discos" e conferido no PathGuard a cada caminho: as ferramentas de arquivo
         # (de hoje e as novas) herdam a regra sem mudar nada nelas.
@@ -120,12 +124,27 @@ class ToolRegistry:
         files = FileTools(
             self._guard, confirm=confirm, confirm_timeout_s=confirm_timeout_for(settings)
         )
+        # O motor de tarefas (agente no terminal) fica atras das permissoes proprias
+        # (``terminais``, ``observatorio``, ``vps``): a lista fechada da conversa
+        # continua sem terminal (veja docs/SEGURANCA.md).
+        from jarvis.projetos.cofre import Cofre
+        from jarvis.projetos.motor import Motor
+        from jarvis.projetos.projeto import ServicoProjetos
+        from jarvis.tools.projeto_tools import ProjetoTools
+
+        cofre = Cofre(Path(settings.cofre_obsidian)) if settings.cofre_obsidian else Cofre()
+        motor = Motor(modelo=settings.modelo_agente, tempo_maximo_s=settings.motor_timeout_s)
+        projetos = ProjetoTools(
+            settings,
+            ServicoProjetos(cofre, motor, permissoes_atuais=self._permissoes_atuais),
+        )
         providers: tuple[Any, ...] = (
             SystemTools(),
             self._apps,
             WebTools(),
             files,
             OfficeTools(self._guard),
+            projetos,
         )
 
         self._tools: dict[str, Callable[..., str]] = {}

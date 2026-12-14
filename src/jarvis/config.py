@@ -229,6 +229,11 @@ class Settings:
     # JARVIS_LOG_DETALHADO=1.
     log_detalhado: bool = False
     delete_timeout_s: float = 120.0
+    # Motor de tarefas: cofre do Obsidian (memoria dos projetos), modelo do agente e
+    # o prazo maximo de uma tarefa delegada (o agente continua rodando depois).
+    cofre_obsidian: str = ""
+    modelo_agente: str = "claude-sonnet-5-5"
+    motor_timeout_s: float = 900.0
     project_root: Path = field(default_factory=raiz_projeto)
     log_file: Path = field(default_factory=_log_padrao)
     # De onde veio a GEMINI_API_KEY: "ambiente", "projeto", "usuario" ou "" (sem chave).
@@ -306,6 +311,11 @@ class Settings:
             ),
             log_detalhado=fontes.valor("JARVIS_LOG_DETALHADO", "" if congelado() else "1")
             in ("1", "true", "sim", "on"),
+            cofre_obsidian=fontes.valor("JARVIS_COFRE_OBSIDIAN", cls.cofre_obsidian),
+            modelo_agente=fontes.valor("JARVIS_MODELO_AGENTE", cls.modelo_agente),
+            motor_timeout_s=fontes.decimal(
+                "JARVIS_MOTOR_TIMEOUT_S", cls.motor_timeout_s, 60.0, 7200.0
+            ),
             api_key_source=origem,
         )
 

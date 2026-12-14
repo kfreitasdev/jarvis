@@ -34,6 +34,8 @@ EXPECTED_NAMES = [
     "write_word_document",
     # escritorio
     "draft_email",
+    # motor de tarefas (agente no terminal do projeto)
+    "delegar_tarefa",
 ]
 
 

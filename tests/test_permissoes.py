@@ -26,6 +26,9 @@ DESLIGADO = {
     "internet": False,
     "email": False,
     "outros_drives": False,
+    "terminais": False,
+    "observatorio": False,
+    "vps": False,
 }
 TUDO = {
     "arquivos": "ler_gravar_excluir",
@@ -33,6 +36,9 @@ TUDO = {
     "internet": True,
     "email": True,
     "outros_drives": True,
+    "terminais": True,
+    "observatorio": True,
+    "vps": True,
 }
 
 # Contrato da rodada 0.9: ferramenta -> o que precisa estar ligado.
@@ -54,6 +60,8 @@ CONTRATO: dict[str, tuple[str, Any] | None] = {
     "create_text_file": ("arquivos", "ler_gravar"),
     "write_word_document": ("arquivos", "ler_gravar"),
     "delete_to_trash": ("arquivos", "ler_gravar_excluir"),
+    # o motor de tarefas e' liberado pelo terminal local OU por um host remoto
+    "delegar_tarefa": (("terminais", True), ("vps", True)),
 }
 
 
@@ -121,7 +129,13 @@ def test_normalizar_aproveita_o_que_e_valido() -> None:
 
 
 def test_mapa_bate_com_o_contrato() -> None:
-    assert dict(permissoes.EXIGENCIAS) == CONTRATO
+    assert set(permissoes.EXIGENCIAS) == set(CONTRATO)
+    for nome, exigencia in CONTRATO.items():
+        real = permissoes.EXIGENCIAS[nome]
+        if isinstance(exigencia, tuple) and isinstance(exigencia[0], tuple):
+            assert set(real) == set(exigencia)  # noqa: SLF001 - metodo interno do mapa
+        else:
+            assert real == exigencia
 
 
 def test_mapa_conhece_todas_as_ferramentas_registradas(tmp_path: Path) -> None:
@@ -543,7 +557,15 @@ def test_permissoes_estado(prefs: Path) -> None:
     estado = _api().permissoes_estado()
     assert estado["ok"] is True and estado["permissoes"] == DESLIGADO
     assert [n["id"] for n in estado["niveis"]] == list(permissoes.NIVEIS_ARQUIVOS)
-    assert [c["id"] for c in estado["chaves"]] == ["apps", "internet", "email", "outros_drives"]
+    assert [c["id"] for c in estado["chaves"]] == [
+        "apps",
+        "internet",
+        "email",
+        "outros_drives",
+        "terminais",
+        "observatorio",
+        "vps",
+    ]
     assert estado["sempre_bloqueado"] == list(permissoes.SEMPRE_BLOQUEADO)
     excluir = estado["niveis"][-1]["descricao"]
     assert "Mesmo assim ele sempre pergunta antes de apagar" in excluir

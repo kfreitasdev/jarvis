@@ -331,12 +331,17 @@ lógica de voz.
 | `jarvis/assistants/text_assistant.py` | `TextAssistant`: chat no terminal com as mesmas ferramentas e fallback de modelo. |
 | `jarvis/tools/__init__.py` | `ToolRegistry`: cria as classes, aplica o `safe_tool` e a **checagem de permissão na hora da chamada**, protege a pasta do projeto **e** a pasta do usuário (`%APPDATA%\Jarvis`), expõe `functions`, `names`, `get()`, `timeout_for()`. |
 | `jarvis/tools/security.py` | `PathGuard` (atalhos "área de trabalho", "documentos", "downloads"; pastas protegidas), processos protegidos, extensões executáveis, `normalize()`. |
-| `jarvis/tools/permissoes.py` | Modelo das permissões (`arquivos` em 4 níveis, `apps`, `internet`, `email`, `outros_drives`), padrão tudo desligado, mapa ferramenta → exigência (ferramenta fora do mapa = bloqueada), mensagens e a lista "Sempre bloqueado" do painel. |
+| `jarvis/tools/permissoes.py` | Modelo das permissões (`arquivos` em 4 níveis, `apps`, `internet`, `email`, `outros_drives`, `terminais`, `observatorio`, `vps`), padrão tudo desligado, mapa ferramenta → exigência (ferramenta fora do mapa = bloqueada), mensagens e a lista "Sempre bloqueado" do painel. Uma exigência pode ser uma lista: basta uma delas valer (o motor de tarefas é liberado pelo terminal local **ou** por um host remoto). |
 | `jarvis/tools/office_tools.py` | `draft_email`: `mailto:` quando cabe, senão `.eml` com `X-Unsent: 1` em `Documentos\Jarvis\Rascunhos`. Nunca envia. |
 | `jarvis/tools/system_tools.py` | `current_time`. |
 | `jarvis/tools/app_tools.py` | `list_open_apps`, `open_app`, `close_app`. |
 | `jarvis/tools/web_tools.py` | `open_website`, `web_search`. |
 | `jarvis/tools/file_tools.py` | `create_folder`, `list_folder`, `find_file`, `open_file`, `move_or_rename`, `copy_item`, `create_text_file`, `read_file` (texto, PDF com texto, Word, Excel; até 25 MB e 20 mil caracteres), `write_word_document` (`.docx` novo, nunca sobrescreve), `delete_to_trash`. |
+| `jarvis/tools/projeto_tools.py` | `delegar_tarefa`: a única ponte da conversa com o motor. Sem o nome do projeto, devolve os candidatos para o Jarvis perguntar; com ele, entrega a tarefa ao agente e devolve o resultado (falando e registrando). |
+| `jarvis/projetos/cofre.py` | A memória dos projetos no Obsidian: `Cofre` (lê e escreve as notas), `Projeto` (o projeto com suas notas) e `Nota`. Uma pasta por projeto (`Contexto.md`, `Decisoes.md`, `Tarefas.md`), mais `Indice.md`. Nota existente **nunca** é sobrescrita: o registro é acrescentado. Cofre ausente = avisa e não cria nada. |
+| `jarvis/projetos/motor.py` | `Motor`: fala com o Orca (lança o agente, lê a conversa, fecha o terminal) e com o `claude` (chamada avulsa). Também traduz o bloqueio de permissão em **ferramenta liberada** — o CLI do agente só aceita o nome exato da ferramenta (`Write`, `Bash`), nunca um comando ou caminho. |
+| `jarvis/projetos/projeto.py` | `ServicoProjetos`: junta tudo. Monta os candidatos de projeto, monta o pedido (tarefa + contexto + caminhos), executa, trata o bloqueio (janela de confirmação e nova rodada com a ferramenta liberada) e registra o resultado nas notas. A regra que atravessa o módulo: **sem projeto confirmado, nada é encaminhado**. |
+| `jarvis/projetos/aprovacao.py` e `mcp_aprovacao.py` | Servidor MCP (stdio) que o agente chama para pedir aprovação: o Jarvis pergunta ao senhor pela janela e responde. |
 | `scripts/gerar_amostras_voz.py` | Gera as amostras das 8 vozes com o TTS do Gemini (uma vez; pula as que existem; nunca mostra a chave). |
 | `packaging/` | `jarvis_entry.py` (ponto de entrada), `jarvis.spec` (PyInstaller), `jarvis.iss` (Inno Setup) e `build.ps1` (faz tudo e mostra o SHA-256). |
 
@@ -345,6 +350,16 @@ lógica de voz.
 - **Lista fechada.** A IA só enxerga as ferramentas registradas no `ToolRegistry`. Ação nova =
   método novo + nome em `TOOL_NAMES` + teste. A página da janela também tem a sua lista
   fechada: os 17 métodos da `PonteJs`.
+- **A conversa não executa código.** A lista fechada do Claude Opus 5.5 não tem terminal. Quem executa
+  é um **agente separado** (`delegar_tarefa` → `jarvis/projetos/`), num terminal novo criado
+  pelo Orca, e só depois de o senhor confirmar **de qual projeto** é a tarefa. A regra do
+  projeto (`CLAUDE.md`, skills, scripts) vale sobre o pedido do Jarvis.
+- **Aprovação é por ferramenta.** O CLI do agente só aceita o **nome exato** da ferramenta
+  (`Write`, `Bash`) em `--allowedTools`: nenhum padrão de caminho ou comando é interpretado
+  (verificado no binário). Aprovando, o Jarvis libera a ferramenta para aquela tarefa e
+  restringe o pedido à operação aprovada — a janela mostra destino e operação.
+- **Memória que não se perde.** As notas do Obsidian são acrescidas, nunca sobrescritas; só o
+  `Indice.md` é reescrito, porque é um índice.
 - **Configuração sem arquivo.** Quem não é programador nunca precisa abrir um `.env`: a janela
   testa e grava as chaves em `%APPDATA%\Jarvis\.env` e as escolhas em `preferencias.json`,
   fora da pasta do programa (sobrevivem a atualizações e reinstalações).

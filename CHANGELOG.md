@@ -10,6 +10,19 @@ em [docs/DIARIO.md](docs/DIARIO.md).
 
 ### Adicionado
 
+- **Motor de tarefas por projeto**: o Jarvis entrega uma tarefa grande a um agente (Claude Opus 5.5) que abre um terminal novo no Orca e trabalha no projeto escolhido. A ferramenta
+  nova na lista fechada é `delegar_tarefa`. O projeto é confirmado **na conversa**: sem a
+  confirmação do senhor, nada é encaminhado. Toda operação que o agente precisa aprovar abre
+  uma janela do Windows com o destino e a operação exatas; só o clique do senhor libera.
+- **Memória dos projetos no Obsidian**: o cofre (`Projetos/<projeto>/`) guarda `Contexto.md`,
+  `Decisoes.md` e `Tarefas.md` por projeto, mais um `Indice.md` com uma linha por projeto.
+  O Jarvis consulta essa memória para contextualizar a tarefa e registra o resultado (com os
+  comandos e o destino). Nota existente nunca é sobrescrita: o registro é acrescentado.
+- Três permissões novas no painel, desligadas por padrão: **Motor de tarefas (terminal local)**,
+  **Memória do Obsidian** e **Hosts remotos (VPS)**.
+- Configuração nova no `.env`: `JARVIS_COFRE_OBSIDIAN` (caminho do cofre),
+  `JARVIS_MODELO_AGENTE` (modelo do agente) e `JARVIS_MOTOR_TIMEOUT_S` (prazo da tarefa).
+
 - **Guia do Jarvis** em `docs/guia/index.html`: passo a passo interativo para quem não programa,
   do download até a primeira conversa (instalação, aviso do Windows, chave grátis, primeira
   configuração, permissões, o que pedir e o que fazer se algo der errado).

@@ -48,6 +48,14 @@ Feito para quem está começando: tudo explicado passo a passo, sem pagar nada
   - **deixar um e-mail pronto** no seu programa de e-mail, para você revisar e enviar (ele
     nunca envia sozinho);
   - mandar arquivos para a **Lixeira** — só depois que **você** clica em "Sim" numa janela.
+- **Motor de tarefas por projeto**: quando o pedido é grande demais para uma conversa, o
+  Jarvis **entrega a tarefa a um agente** (Claude Opus 5.5) que abre um terminal novo no Orca e
+  trabalha no projeto escolhido. Ele pergunta de qual projeto é a tarefa **na conversa** —
+  sem a sua confirmação, nada é encaminhado. O agente tem as regras do próprio projeto
+  (`CLAUDE.md`, skills, scripts), e o Jarvis só entrega o pedido e o contexto.
+- **Memória dos projetos no Obsidian**: o Jarvis guarda e lê as notas do seu cofre
+  (`Projetos/<projeto>/`), com um índice para achar rápido, e registra lá o resultado de
+  cada tarefa. Nota existente nunca é sobrescrita: o Jarvis acrescenta uma entrada datada.
 - **Você decide o que ele pode fazer**: na aba **Permissões** você liga só o que quiser.
   **Tudo começa desligado.** Veja [Permissões](#permissões).
 - **Nunca trava por causa de um erro**: se uma ação falhar, ele avisa em uma frase simples
@@ -261,6 +269,9 @@ reiniciar.
 | **Abrir sites e pesquisar** | Abrir endereços e pesquisar no Google. |
 | **Preparar e-mails** | Deixar um e-mail pronto no seu programa de e-mail. **Ele nunca envia**: quem clica em Enviar é você. |
 | **Outros discos** | Mexer fora das suas pastas pessoais (por exemplo no disco `D:` ou num pendrive). Desligado, ele só mexe na sua pasta de usuário (Área de Trabalho, Documentos, Downloads...) e no OneDrive. |
+| **Motor de tarefas (terminal local)** | Entregar uma tarefa a um agente que trabalha num terminal novo do Orca, nesta máquina. |
+| **Memória do Obsidian** | Ler as notas dos projetos no seu cofre do Obsidian e registrar ali o resultado das tarefas. |
+| **Hosts remotos (VPS)** | Entregar tarefas a um agente que trabalha numa VPS. |
 
 E tem o que fica **sempre bloqueado**, sem chave para ligar: arquivos de chave e senha
 (como o `.env`), as pastas do Windows, Arquivos de Programas e ProgramData, a raiz dos discos,
@@ -285,6 +296,38 @@ Editor de Registro, executáveis, scripts e pastas de rede.
 
 Os modos de terminal (`--modo voz` e `--modo texto`) não têm o assistente de configuração:
 eles usam a chave que você já salvou pela janela (ou a do `.env`). Sem chave, eles avisam e saem.
+
+## O motor de tarefas (o agente do projeto)
+
+O conversational que você conhece tem uma lista fechada de ações, sem terminal. Quando o
+pedido é grande demais para uma conversa, o Jarvis usa um **motor de tarefas**: um agente
+(Claude Opus 5.5) que abre um terminal novo no Orca e trabalha no projeto.
+
+**Como funciona:**
+
+1. **Você pede na conversa.** "Jarvis, no projeto equipe-dados, roda os testes do dbt."
+2. **O Jarvis pergunta de qual projeto é** (se você não disse). Sem a sua confirmação, nada
+   é encaminhado — ele não adivinha o projeto.
+3. **O agente abre um terminal novo no Orca** e recebe o pedido com o contexto do projeto
+   (as notas do Obsidian e os caminhos). Ele já lê o `CLAUDE.md` e os scripts do repositório
+   sozinho: as regras do projeto valem sobre o pedido do Jarvis.
+4. **Toda operação que precisa de aprovação abre uma janela** com o destino e a operação
+   exatas. Só o seu clique libera; sem ele, o agente para naquele passo.
+5. **No fim, o Jarvis fala o resultado** e registra a tarefa nas notas do projeto
+   (resultado, comandos e destino). Nota existente é sempre acrescida, nunca sobrescrita.
+
+**O que você precisa:**
+
+- O **Orca** aberto (é ele que abre o terminal do agente) e o `claude` instalado.
+- As permissões **Motor de tarefas**, **Memória do Obsidian** e **Hosts remotos** ligadas
+  (na engrenagem, aba Permissões). Todas desligadas por padrão.
+- O caminho do cofre do Obsidian, se não for o padrão:
+  `JARVIS_COFRE_OBSIDIAN=` no `.env` (veja [Avançado](#avançado-desenvolvedores)).
+
+**Limite honesto:** o CLI do agente só libera a **ferramenta** inteira (`Write`, `Bash`),
+nada mais estreito — não existe aprovar "só este comando" nem "só este caminho". Aprovando,
+o Jarvis libera a ferramenta para aquela tarefa e restringe o pedido à operação aprovada; a
+janela diz exatamente qual é.
 
 ### Exemplos de comandos de voz
 
@@ -557,7 +600,14 @@ jarvis/
 │   │   ├── app_tools.py      # abrir, listar e fechar apps
 │   │   ├── web_tools.py      # sites e pesquisa
 │   │   ├── file_tools.py     # arquivos e pastas, ler arquivos, documento do Word
-│   │   └── office_tools.py   # deixar e-mail pronto (nunca envia)
+│   │   ├── office_tools.py   # deixar e-mail pronto (nunca envia)
+│   │   └── projeto_tools.py  # delegar_tarefa: entrega a tarefa ao agente do projeto
+│   ├── projetos/             # o MOTOR DE TAREFAS e a memória dos projetos
+│   │   ├── cofre.py          # notas do Obsidian (memória), índice e registros
+│   │   ├── motor.py          # lança o agente no Orca e acompanha o trabalho
+│   │   ├── projeto.py        # resolve o projeto, monta o pedido, registra o resultado
+│   │   ├── aprovacao.py      # servidor MCP de aprovação (o Jarvis pergunta ao senhor)
+│   │   └── mcp_aprovacao.py  # entrada do servidor de aprovação (subprocesso do agente)
 │   └── assistants/
 │       ├── observer.py       # eventos para a interface (estado, volume, legendas)
 │       ├── voice_output.py   # quem fala: voz do Google ou do ElevenLabs

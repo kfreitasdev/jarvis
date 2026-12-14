@@ -8,10 +8,11 @@ mundo que baixar o projeto, seja pelo instalador, seja pelo código.
 
 - A IA só pode escolher entre as ferramentas registradas no `ToolRegistry`
   (`src/jarvis/tools/__init__.py`). Qualquer outro nome é recusado.
-- **Nunca** existe uma ferramenta de "rodar comando no terminal".
+- **Nunca** existe uma ferramenta de "rodar comando no terminal" **na conversa**.
 - Ferramentas que existem: data e hora; listar, abrir e fechar apps; abrir sites e pesquisar;
   criar, listar, localizar, abrir, mover/renomear e copiar arquivos e pastas; criar arquivo de
-  texto; mandar para a Lixeira (com confirmação manual).
+  texto; mandar para a Lixeira (com confirmação manual); e **encaminhar uma tarefa a um
+  agente** (ver [1.2](#12-o-motor-de-tarefas-o-agente-do-projeto)).
 - As regras detalhadas de cada ferramenta de arquivo e de aplicativo estão na seção
   [Regras das ferramentas](#regras-das-ferramentas).
 
@@ -30,6 +31,31 @@ extensões, sem `.env`/segredos, sem pastas protegidas, sem rede), com limite de
 descompactação para `.docx`/`.xlsx`. O texto lido vai para o Google, e isso está avisado no
 README. E-mail (`draft_email`) **nunca é enviado**: o Jarvis só abre o e-mail pronto (`mailto:`
 ou `.eml` com `X-Unsent: 1`); quebra de linha em destinatário ou assunto é recusada.
+
+## 1.2 O motor de tarefas (o agente do projeto)
+
+A ferramenta `delegar_tarefa` **não** dá poder de terminal à IA da conversa. Ela entrega a
+tarefa a um **agente separado** (Claude Opus 5.5), que roda num terminal novo criado pelo
+Orca e trabalha com as regras do próprio projeto. As regras continuam valendo:
+
+- **A conversa não escolhe o projeto.** Sem o nome do projeto confirmado pelo senhor, o
+  Jarvis devolve os candidatos e pergunta. Nada é encaminhado sem essa confirmação.
+- **O agente roda em modo `default`**, que bloqueia qualquer operação que exija aprovação e
+  registra o motivo. O Jarvis lê o bloqueio e abre a **janela de confirmação** com o destino
+  e a operação exatas.
+- **Só o clique do senhor autoriza.** Sem ele, o agente fica parado no passo que dependia da
+  confirmação e nada acontece.
+- **Aprovação é por ferramenta.** O agente só aceita liberar o **nome exato** da ferramenta
+  (`Write`, `Bash`): não existe aprovar "só este comando" nem "só este caminho" (isso foi
+  verificado no CLI). Aprovando, o Jarvis libera a ferramenta para aquela tarefa **e**
+  restringe o pedido à operação aprovada — a janela diz exatamente qual é.
+- **O projeto tem suas próprias regras.** O `CLAUDE.md`, os `skills` e o `settings.json` do
+  repositório valem sobre o pedido do Jarvis. O Jarvis não impõe regras de execução.
+- Permissões novas no painel: **Motor de tarefas** (terminal local), **Memória do Obsidian**
+  (ler e escrever notas) e **Hosts remotos (VPS)**. Todas desligadas por padrão.
+
+A memória do Obsidian nunca sobrescreve uma nota existente: o Jarvis acrescenta uma entrada
+datada. O índice (`Projetos/Indice.md`) é a única nota reescrita, porque é um índice.
 
 ## 2. Apagar exige ação manual
 
