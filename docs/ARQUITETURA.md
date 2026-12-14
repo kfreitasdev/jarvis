@@ -339,7 +339,8 @@ lógica de voz.
 | `jarvis/tools/file_tools.py` | `create_folder`, `list_folder`, `find_file`, `open_file`, `move_or_rename`, `copy_item`, `create_text_file`, `read_file` (texto, PDF com texto, Word, Excel; até 25 MB e 20 mil caracteres), `write_word_document` (`.docx` novo, nunca sobrescreve), `delete_to_trash`. |
 | `jarvis/tools/projeto_tools.py` | `delegar_tarefa`: a única ponte da conversa com o motor. Sem o nome do projeto, devolve os candidatos para o Jarvis perguntar; com ele, entrega a tarefa ao agente e devolve o resultado (falando e registrando). |
 | `jarvis/projetos/cofre.py` | A memória dos projetos no Obsidian: `Cofre` (lê e escreve as notas), `Projeto` (o projeto com suas notas) e `Nota`. Uma pasta por projeto (`Contexto.md`, `Decisoes.md`, `Tarefas.md`), mais `Indice.md`. Nota existente **nunca** é sobrescrita: o registro é acrescentado. Cofre ausente = avisa e não cria nada. |
-| `jarvis/projetos/motor.py` | `Motor`: fala com o Orca (lança o agente, lê a conversa, fecha o terminal) e com o `claude` (chamada avulsa). Também traduz o bloqueio de permissão em **ferramenta liberada** — o CLI do agente só aceita o nome exato da ferramenta (`Write`, `Bash`), nunca um comando ou caminho. |
+| `jarvis/projetos/destino.py` | Lê os metadados de execução da `Contexto.md`: host SSH, ambiente remoto do Orca, pasta e transporte. Sem metadatos, o destino é local. |
+| `jarvis/projetos/motor.py` | `Motor`: fala com o Orca (terminal local ou remoto), lê o JSON por arquivo local ou `cat` remoto, e oferece SSH direto como transporte alternativo. No host Linux usa o executável nvm do Claude Opus 5.5 e redirecionamento Unix. Também traduz o bloqueio de permissão em **ferramenta liberada** — o CLI do agente só aceita o nome exato da ferramenta (`Write`, `Bash`), nunca um comando ou caminho. |
 | `jarvis/projetos/projeto.py` | `ServicoProjetos`: junta tudo. Monta os candidatos de projeto, monta o pedido (tarefa + contexto + caminhos), executa, trata o bloqueio (janela de confirmação e nova rodada com a ferramenta liberada) e registra o resultado nas notas. A regra que atravessa o módulo: **sem projeto confirmado, nada é encaminhado**. |
 | `jarvis/projetos/aprovacao.py` e `mcp_aprovacao.py` | Servidor MCP (stdio) que o agente chama para pedir aprovação: o Jarvis pergunta ao senhor pela janela e responde. |
 | `scripts/gerar_amostras_voz.py` | Gera as amostras das 8 vozes com o TTS do Gemini (uma vez; pula as que existem; nunca mostra a chave). |
@@ -360,6 +361,9 @@ lógica de voz.
   restringe o pedido à operação aprovada — a janela mostra destino e operação.
 - **Memória que não se perde.** As notas do Obsidian são acrescidas, nunca sobrescritas; só o
   `Indice.md` é reescrito, porque é um índice.
+- **Destino declarado pelo projeto.** A ligação entre Obsidian e Orca fica na `Contexto.md`: o
+  projeto declara o host, o ambiente Orca e a pasta. Com ambiente Orca, o senhor vê um terminal
+  remoto; com apenas host, o motor usa SSH direto. O Jarvis nunca troca o destino sozinho.
 - **Configuração sem arquivo.** Quem não é programador nunca precisa abrir um `.env`: a janela
   testa e grava as chaves em `%APPDATA%\Jarvis\.env` e as escolhas em `preferencias.json`,
   fora da pasta do programa (sobrevivem a atualizações e reinstalações).

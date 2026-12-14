@@ -35,6 +35,7 @@ from jarvis.projetos.cofre import (
 from jarvis.projetos.cofre import (
     Projeto as NotaProjeto,
 )
+from jarvis.projetos.destino import destino_do_texto
 from jarvis.projetos.motor import (
     MARCADOR_FIM,
     Motor,
@@ -135,6 +136,9 @@ class Orcamento:
     comandos_permitidos: list[str] = field(default_factory=list)
     ferramentas_liberadas: list[str] = field(default_factory=list)
     model: str = ""
+    # Destino lido de Contexto.md; host permite fallback por SSH, ambiente usa Orca remoto.
+    host: str = ""
+    transporte: str = ""
 
     @property
     def tem_escopo(self) -> bool:
@@ -296,13 +300,17 @@ class ServicoProjetos:
             projeto = None
         if projeto is not None:
             contexto = self._texto_do_contexto(projeto)
+        destino = destino_do_texto(contexto)
         return Orcamento(
             projeto=escolhido.nome,
             pedido=pedido,
-            worktree=escolhido.worktree or worktree,
+            worktree=escolhido.worktree or destino.pasta or worktree,
             pasta=escolhido.pasta,
-            destino=escolhido.pasta or "local",
+            destino=destino.rotulo() if destino.remoto else (escolhido.pasta or "local"),
+            ambiente=destino.ambiente,
             contexto=contexto,
+            host=destino.host,
+            transporte=destino.transporte,
         )
 
     @staticmethod
@@ -349,6 +357,10 @@ class ServicoProjetos:
                     linhas.append(f"  - {pasta / arquivo}")
         if orcamento.worktree:
             linhas.append(f"- Pasta de trabalho: {orcamento.worktree}")
+        if orcamento.ambiente:
+            linhas.append(f"- Ambiente Orca: {orcamento.ambiente}")
+        if orcamento.host:
+            linhas.append(f"- Host SSH: {orcamento.host}")
         return "\n".join(linhas)
 
     # ------------------------------------------------------------------ execucao
@@ -375,19 +387,37 @@ class ServicoProjetos:
             O resultado, com a fala para o senhor.
         """
         pedido = self.monta_pedido(orcamento)
-        remoto = bool(orcamento.ambiente) or orcamento.destino not in ("", "local")
+        remoto = bool(orcamento.ambiente or orcamento.host) or orcamento.destino not in (
+            "",
+            "local",
+        )
         if remoto:
             if not self._permitido(CHAVE_VPS):
                 return Resultado(ok=False, fala=self._recusa(CHAVE_VPS))
         elif not self._permitido(CHAVE_TERMINAIS):
             return Resultado(ok=False, fala=self._recusa(CHAVE_TERMINAIS))
+        if not self._permitido(CHAVE_OBSERVATORIO):
+            return Resultado(ok=False, fala=self._recusa(CHAVE_OBSERVATORIO))
         # O Orca e' o caminho padrao: e' ele que abre o terminal onde o senhor ve o
         # trabalho acontecendo. A chamada avulsa e' a reserva, para quando o Orca
         # nao esta de pe (a tarefa segue rodando, so nao ha terminal para olhar).
-        usar_orca = remoto or self.motor.orca_disponivel()
+        # Num host remoto, o transporte vem da nota do projeto: Orca ou SSH.
+        usar_orca = bool(orcamento.ambiente) and orcamento.transporte != "ssh"
+        if remoto and not usar_orca and not orcamento.host:
+            return Resultado(
+                ok=False,
+                fala=(
+                    "O projeto declarou um destino remoto sem ambiente Orca nem host SSH, "
+                    "senhor. Corrija a Contexto.md antes de encaminhar."
+                ),
+            )
+        if not remoto and not usar_orca:
+            usar_orca = self.motor.orca_disponivel()
         try:
             if usar_orca:
                 resultado = self._executa_no_orca(orcamento, pedido, ao_terminar)
+            elif remoto and orcamento.host:
+                resultado = self._executa_ssh(orcamento, pedido)
             else:
                 logger.info("Orca indisponivel: rodando a tarefa sem terminal no Orca")
                 resultado = self._executa_local(orcamento, pedido)
@@ -395,8 +425,10 @@ class ServicoProjetos:
             logger.warning("o motor falhou: %s", erro)
             if not usar_orca:
                 return Resultado(ok=False, fala=str(erro))
-            # O Orca aceitou o lancamento mas o agente nao respondeu: tenta a reserva.
+            # O Orca remoto nao respondeu: nao troca o host declarado pelo projeto.
             try:
+                if remoto:
+                    return Resultado(ok=False, fala=str(erro))
                 resultado = self._executa_local(orcamento, pedido)
             except MotorIndisponivel as erro2:
                 return Resultado(ok=False, fala=str(erro2))
@@ -426,6 +458,17 @@ class ServicoProjetos:
             ferramentas_permitidas=orcamento.ferramentas_liberadas or None,
         )
         return self.motor.acompanha(sessao, ao_terminar=ao_terminar)
+
+    def _executa_ssh(self, orcamento: Orcamento, pedido: str) -> ResultadoTarefa:
+        """Roda a tarefa por SSH direto (quando o projeto declara so um host)."""
+        return self.motor.roda_ssh(
+            pedido,
+            host=orcamento.host,
+            pasta=orcamento.worktree or orcamento.pasta or "$HOME",
+            modelo=orcamento.model,
+            comandos_permitidos=orcamento.comandos_permitidos or None,
+            ferramentas_permitidas=orcamento.ferramentas_liberadas or None,
+        )
 
     def _executa_local(self, orcamento: Orcamento, pedido: str) -> ResultadoTarefa:
         """Roda a tarefa numa chamada avulsa (reserva, sem terminal no Orca)."""

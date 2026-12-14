@@ -35,6 +35,12 @@ _Avoid_: terminal, host
 Superfície de interação com um destino para executar tarefas e observar seus resultados.
 _Avoid_: destino
 
+**Destino remoto declarado**:
+Host, ambiente Orca e pasta escritos na `Contexto.md` do projeto, que determinam onde a
+sessão do agente trabalha. Com ambiente Orca, o trabalho aparece num terminal remoto; com
+apenas host, o motor usa SSH direto.
+_Avoid_: host escolhido pela conversa, fallback silencioso
+
 **Ação persistente**:
 Ação que altera arquivos, estado de serviços, configuração, dados ou sistemas externos.
 _Avoid_: comando perigoso

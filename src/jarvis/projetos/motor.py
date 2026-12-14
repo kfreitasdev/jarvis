@@ -22,10 +22,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -57,6 +59,10 @@ TEMPO_COMANDO_S = 3600.0  # 1 h: um comando longo pode demorar
 # onde o npm foi instalado, entao ele e' procurado (e o do usuario serve de reserva).
 NOME_PACOTE_CLAUDE = "@anthropic-ai/claude-code"
 
+REMOTE_CLAUDE_SHELL = (
+    "$HOME/.nvm/versions/node/v22.22.3/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+)
+
 ERRO_ORCA = (
     "Não consegui falar com o Orca, senhor. Ele está aberto? "
     "O motor de tarefas precisa dele para abrir o terminal do agente."
@@ -83,8 +89,14 @@ class SessaoAgente:
     comandos: list[str] = field(default_factory=list)
     aprovada: bool = False
     modo: str = "orca"  # "orca" (sessao de agente), "terminal" ou "direto"
-    # Onde o agente deixa o JSON do resultado (modo terminal).
+    # Onde o agente deixa o JSON do resultado (modo terminal local).
     arquivo_resultado: Path | None = None
+    # Em host remoto, o arquivo existe no shell remoto e e lido por ``cat`` via Orca.
+    arquivo_resultado_remoto: str = ""
+    # Marcador impresso pelo shell remoto quando o agente termina: ate ele aparecer,
+    # o arquivo pode ainda estar sendo escrito.
+    marcador_remoto: str = ""
+    arquivo_remoto_enviado: bool = False
 
     @property
     def terminou(self) -> bool:
@@ -127,14 +139,14 @@ def _descreve_bloqueio(item: dict[str, object]) -> str:
     return descricao or ferramenta or "uma operação"
 
 
-def binario_claude() -> str | None:
+def binario_claude(ambiente: str = "") -> str | None:
     """Caminho do executavel do agente, ou None se nao achar.
 
-    Procura o executavel real dentro do pacote instalado do npm (o shim do npm
-    engole argumentos). Acha pelo npm global, pelo PATH e, por fim, na pasta do
-    npm do usuario. No Windows o executavel e' ``claude.exe``; no Linux, o script
-    ``claude`` (que e' o mesmo programa).
+    ``ambiente`` indica um host remoto do Orca. Nesse caso o caminho vem do layout
+    Linux verificado no host; nao tentamos testar esse caminho no computador local.
     """
+    if ambiente:
+        return REMOTE_CLAUDE_SHELL
     executavel = "claude.exe" if os.name == "nt" else "Claude Opus 5.5"
     candidatos: list[Path] = []
     npm = shutil.which("npm")
@@ -153,13 +165,12 @@ def binario_claude() -> str | None:
                 / executavel
             )
             candidatos.append(
-                Path(prefixo) / "npm" / "node_modules" / NOME_PACOTE_CLAUDE / "bin" / "claude.exe"
+                Path(prefixo) / "npm" / "node_modules" / NOME_PACOTE_CLAUDE / "bin" / executavel
             )
     for caminho in candidatos:
         if caminho.is_file():
             return str(caminho)
-    achado = shutil.which("Claude Opus 5.5")
-    return achado
+    return shutil.which(executavel)
 
 
 def _orca_executavel() -> str:
@@ -196,6 +207,7 @@ class Motor:
             agente: id do agente no Orca.
         """
         self._orca = orca or _orca_executavel()
+        self._ssh = "ssh"
         self.modelo = modelo
         self.tempo_maximo_s = tempo_maximo_s
         self._agente = agente
@@ -376,7 +388,7 @@ class Motor:
         Raises:
             MotorIndisponivel: o Orca nao aceitou a criacao do terminal.
         """
-        executavel = binario_claude()
+        executavel = binario_claude(ambiente)
         if executavel is None:
             raise MotorIndisponivel("Não achei o Claude Opus 5.5 neste computador, senhor.")
         modelo_final = modelo or self.modelo
@@ -397,17 +409,33 @@ class Motor:
         ]
         if ferramentas_permitidas:
             comando += ["--allowedTools", ",".join(ferramentas_permitidas)]
-        # O agente escreve o JSON num arquivo TEMPORARIO (fora do repositorio do
-        # projeto): o terminal quebra a linha do JSON na tela, e nao vale a pena
-        # sujar a pasta do projeto com o resultado.
+        # O terminal remoto e Unix; o local usa PowerShell para manter o comportamento
+        # existente. O arquivo remoto e lido por uma segunda chamada no mesmo ambiente.
+        remoto = bool(ambiente)
         destino = self._arquivo_resultado()
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.unlink(missing_ok=True)
-        caminho = str(destino).replace("\\", "\\\\")
+        destino_remoto = ""
+        if remoto:
+            # No host remoto o arquivo vive no shell remoto: o nome tem que ser unico
+            # por tarefa, para duas delegacoes nao brigarem pelo mesmo arquivo.
+            destino_remoto = f"/tmp/jarvis-agente-{uuid.uuid4().hex}.json"
+        else:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.unlink(missing_ok=True)
         # O "&" e' o operador de chamada do PowerShell: sem ele, o caminho entre aspas
-        # quebra quando o Orca injeta o --plugin-dir no comando.
-        linha = "& " + " ".join(f'"{parte}"' if " " in parte else parte for parte in comando)
-        linha += f' | Out-File -FilePath "{caminho}" -Encoding utf8'
+        # quebra quando o Orca injeta o --plugin-dir. No Linux, ``~`` precisa ficar
+        # sem aspas para expandir no shell remoto.
+        if remoto:
+            # ``$HOME`` expande no shell remoto; nao use shlex.quote no executavel.
+            linha = executavel + " " + " ".join(shlex.quote(parte) for parte in comando[1:])
+        else:
+            linha = "& " + " ".join(f'"{parte}"' if " " in parte else parte for parte in comando)
+        if remoto:
+            # Terminal Unix: ``Out-File`` nao existe no Linux. O marcador evita ler o
+            # arquivo enquanto o processo ainda o grava.
+            linha += f" > {shlex.quote(destino_remoto)} 2>/dev/null; echo JARVIS_FIM"
+        else:
+            caminho = str(destino).replace("\\", "\\\\")
+            linha += f' | Out-File -FilePath "{caminho}" -Encoding utf8'
         dados = self._roda(
             [
                 "terminal",
@@ -434,7 +462,9 @@ class Motor:
             ambiente=ambiente,
             modelo=modelo_final,
             modo="terminal",
-            arquivo_resultado=destino,
+            arquivo_resultado=destino if not remoto else None,
+            arquivo_resultado_remoto=destino_remoto,
+            marcador_remoto="JARVIS_FIM" if remoto else "",
         )
 
     @staticmethod
@@ -458,7 +488,7 @@ class Motor:
         return (str(js.get("result") or "").strip(), "done")
 
     def _json_do_terminal(self, sessao: SessaoAgente) -> dict[str, object] | None:
-        """Le o JSON do agente (do arquivo temporario, ou remontando o terminal)."""
+        """Le o JSON do agente (arquivo local ou arquivo remoto via Orca)."""
         arquivo = sessao.arquivo_resultado
         if arquivo is not None:
             js = self._json_do_arquivo(arquivo)
@@ -468,7 +498,7 @@ class Motor:
             return None
         try:
             dados = self._roda(
-                ["terminal", "read", "--terminal", sessao.handle, "--limit", "80", "--json"],
+                ["terminal", "read", "--terminal", sessao.handle, "--limit", "1000", "--json"],
                 ambiente=sessao.ambiente,
             )
         except MotorIndisponivel:
@@ -476,7 +506,44 @@ class Motor:
         terminal = (dados.get("result") or {}).get("terminal") or {}
         linhas = terminal.get("tail") or []
         texto = "\n".join(str(linha) for linha in linhas)
-        inicio = texto.find('{"duration_api_ms"')
+        if sessao.marcador_remoto and sessao.marcador_remoto not in texto:
+            return None
+        if sessao.arquivo_resultado_remoto and not sessao.arquivo_remoto_enviado:
+            try:
+                self._roda(
+                    [
+                        "terminal",
+                        "send",
+                        "--terminal",
+                        sessao.handle,
+                        "--text",
+                        f"cat {shlex.quote(sessao.arquivo_resultado_remoto)}",
+                        "--enter",
+                        "--json",
+                    ],
+                    ambiente=sessao.ambiente,
+                )
+                sessao.arquivo_remoto_enviado = True
+                dados = self._roda(
+                    [
+                        "terminal",
+                        "read",
+                        "--terminal",
+                        sessao.handle,
+                        "--limit",
+                        "1000",
+                        "--json",
+                    ],
+                    ambiente=sessao.ambiente,
+                )
+                terminal = (dados.get("result") or {}).get("terminal") or {}
+                linhas = terminal.get("tail") or []
+                texto = "\n".join(str(linha) for linha in linhas)
+            except MotorIndisponivel:
+                return None
+        # A saida de ``cat`` pode vir precedida pelo prompt e por eco do comando.
+        # Procura o inicio do JSON, sem depender de uma chave especifica.
+        inicio = texto.find("{")
         if inicio < 0:
             return None
         pedaco = texto[inicio:]
@@ -607,7 +674,70 @@ class Motor:
         logger.info("terminal do agente fechado: %s", sessao.handle)
         return True
 
-    # ------------------------------------------------------------------ chamada direta
+    def roda_ssh(
+        self,
+        pedido: str,
+        *,
+        host: str,
+        pasta: str,
+        modelo: str = "",
+        timeout: float = TEMPO_COMANDO_S,
+        comandos_permitidos: list[str] | None = None,
+        ferramentas_permitidas: list[str] | None = None,
+    ) -> ResultadoTarefa:
+        """Roda o agente por SSH direto e devolve o JSON, sem abrir terminal no Orca.
+
+        A tarefa e o prompt vao como argumentos de ``ssh``. O shell remoto recebe um
+        comando criado pelo agente, nunca texto concatenado pelo Jarvis alem desses
+        argumentos citados por ``shlex``.
+        """
+        executavel = REMOTE_CLAUDE_SHELL
+        modelo_final = modelo or self.modelo
+        if comandos_permitidos:
+            pedido = self._pedido_com_escopo(pedido, comandos_permitidos)
+        comando = [
+            executavel,
+            "-p",
+            pedido,
+            "--output-format",
+            "json",
+            "--permission-mode",
+            "default",
+            "--permission-prompts",
+            "none",
+            "--model",
+            modelo_final,
+        ]
+        if ferramentas_permitidas:
+            comando += ["--allowedTools", ",".join(ferramentas_permitidas)]
+        remoto = "cd " + ("$HOME" if pasta == "$HOME" else shlex.quote(pasta)) + " && "
+        remoto += comando[0] + " "
+        remoto += " ".join(shlex.quote(parte) for parte in comando[1:])
+        try:
+            concluido = subprocess.run(
+                [self._ssh, host, remoto],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            raise MotorIndisponivel(
+                "O agente remoto passou do tempo que eu esperava, senhor."
+            ) from None
+        except OSError as erro:
+            raise MotorIndisponivel(f"Não consegui abrir SSH para {host}: {erro}") from erro
+        dados = self._json_da_saida(concluido.stdout)
+        if dados is None:
+            erro = (concluido.stderr or "").strip()
+            detalhe = f" ({erro[:160]})" if erro else ""
+            raise MotorIndisponivel(f"O agente remoto não devolveu uma resposta{detalhe}.")
+        resultado = self._resultado_do_json(dados)
+        resultado.sessao = SessaoAgente(destino=host, ambiente=host, modo="direto")
+        return resultado
+
     def roda_direto(
         self,
         pedido: str,

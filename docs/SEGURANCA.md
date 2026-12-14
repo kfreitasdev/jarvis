@@ -51,6 +51,10 @@ Orca e trabalha com as regras do próprio projeto. As regras continuam valendo:
   restringe o pedido à operação aprovada — a janela diz exatamente qual é.
 - **O projeto tem suas próprias regras.** O `CLAUDE.md`, os `skills` e o `settings.json` do
   repositório valem sobre o pedido do Jarvis. O Jarvis não impõe regras de execução.
+- **O destino vem do projeto, não da conversa.** A IA não escolhe host: o destino é lido da
+  nota `Contexto.md` do projeto (o ambiente Orca, o host SSH e a pasta). Se o destino
+  declarado estiver indisponível, o Jarvis avisa e **não** redireciona a tarefa para outro
+  host. O host SSH é um apelido do `~/.ssh/config`: o Jarvis não guarda nem lê chave privada.
 - Permissões novas no painel: **Motor de tarefas** (terminal local), **Memória do Obsidian**
   (ler e escrever notas) e **Hosts remotos (VPS)**. Todas desligadas por padrão.
 

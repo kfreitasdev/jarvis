@@ -20,8 +20,11 @@ em [docs/DIARIO.md](docs/DIARIO.md).
   comandos e o destino). Nota existente nunca é sobrescrita: o registro é acrescentado.
 - Três permissões novas no painel, desligadas por padrão: **Motor de tarefas (terminal local)**,
   **Memória do Obsidian** e **Hosts remotos (VPS)**.
-- Configuração nova no `.env`: `JARVIS_COFRE_OBSIDIAN` (caminho do cofre),
-  `JARVIS_MODELO_AGENTE` (modelo do agente) e `JARVIS_MOTOR_TIMEOUT_S` (prazo da tarefa).
+- **Motor remoto por projeto**: `Contexto.md` agora pode declarar `Ambiente Orca`, `Host`,
+  `Pasta` e `Transporte`. O Jarvis abre terminal no Orca remoto ou usa SSH direto, lê o
+  resultado sem SSH quando há Orca, aplica a permissão `vps` e registra o destino remoto.
+- O motor remoto usa o executável Linux do Claude Opus 5.5 e redirecionamento Unix; o caminho
+  local Windows existente continua preservado.
 
 - **Guia do Jarvis** em `docs/guia/index.html`: passo a passo interativo para quem não programa,
   do download até a primeira conversa (instalação, aviso do Windows, chave grátis, primeira

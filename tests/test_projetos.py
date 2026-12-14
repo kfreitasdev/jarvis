@@ -23,6 +23,7 @@ from jarvis.projetos.cofre import (
     Cofre,
     ProjetoNaoEncontrado,
 )
+from jarvis.projetos.destino import Destino, destino_do_texto, linhas_do_destino
 from jarvis.projetos.motor import (
     MARCADOR_FIM,
     Motor,
@@ -165,7 +166,34 @@ def test_cofre_inexistente_nao_cria_pasta(tmp_path: Path) -> None:
     assert not base.exists()  # NAO criou nada
 
 
-# ================================================================== motor
+def test_destino_le_metadados_orca_e_ssh() -> None:
+    destino = destino_do_texto(
+        "## Execucao\n- **Ambiente Orca:** vps-claude\n- **Host:** vps-claude\n"
+        "- **Pasta:** /home/claude/paperclip\n- **Transporte:** orca"
+    )
+    assert destino == Destino(
+        host="vps-claude",
+        ambiente="vps-claude",
+        pasta="/home/claude/paperclip",
+        transporte="orca",
+    )
+    assert destino.remoto is True
+    assert destino.usa_orca is True
+    assert "Pasta" in linhas_do_destino(destino)
+
+
+def test_destino_sem_metadados_e_local() -> None:
+    destino = destino_do_texto("# Jarvis\n\nProjeto local.")
+    assert destino.local is True
+    assert destino.rotulo() == "nesta maquina"
+
+
+def test_binario_remoto_nao_depende_do_path_local() -> None:
+    from jarvis.projetos.motor import REMOTE_CLAUDE_SHELL, binario_claude
+
+    assert binario_claude("vps-claude") == REMOTE_CLAUDE_SHELL
+
+
 def test_motor_sem_orca_avisa() -> None:
     motor = Motor(orca="orca-que-nao-existe")
     with pytest.raises(MotorIndisponivel):
@@ -194,6 +222,35 @@ def test_fala_do_agente_tira_o_marcador() -> None:
     assert fala_do_agente("") == ""
 
 
+def test_execucao_ssh_usada_sem_ambiente_orca(cofre: Cofre) -> None:
+    cofre.cria_projeto(
+        "paperclip",
+        contexto="## Execucao\n- **Host:** vps-claude\n- **Pasta:** /home/claude/paperclip\n",
+    )
+    motor = _MotorFalso()
+    servico = _servico(cofre, motor)
+    orcamento = servico.resolve("rode os testes", projeto="paperclip")
+    assert orcamento is not None
+    resultado = servico.executa(orcamento)
+    assert resultado.ok is True
+    assert motor.lancados[0][1] == "/home/claude/paperclip"
+
+
+def test_orcamento_liga_nota_ao_destino_remoto(cofre: Cofre) -> None:
+    cofre.cria_projeto(
+        "paperclip",
+        contexto=(
+            "## Execucao\n- **Ambiente Orca:** vps-claude\n- **Pasta:** /home/claude/paperclip\n"
+        ),
+    )
+    servico = _servico(cofre, _MotorFalso())
+    orcamento = servico.resolve("rode os testes", projeto="paperclip")
+    assert orcamento is not None
+    assert orcamento.ambiente == "vps-claude"
+    assert orcamento.worktree == "/home/claude/paperclip"
+    assert orcamento.destino == "vps-claude (/home/claude/paperclip)"
+
+
 # ================================================================== servico
 class _MotorFalso:
     """Motor de mentira: nao chama o Orca nem o agente."""
@@ -219,6 +276,12 @@ class _MotorFalso:
         return SessaoAgente(handle="h1", modo="terminal")
 
     def acompanha(self, sessao: SessaoAgente, **_k: Any) -> ResultadoTarefa:
+        return self.resultado
+
+    def roda_ssh(self, pedido: str, **kwargs: Any) -> ResultadoTarefa:
+        if kwargs.get("comandos_permitidos"):
+            pedido = f"{pedido}\n\n{', '.join(kwargs['comandos_permitidos'])}"
+        self.lancados.append((pedido, kwargs.get("pasta", "")))
         return self.resultado
 
     def roda_direto(self, pedido: str, **kwargs: Any) -> ResultadoTarefa:
@@ -281,6 +344,21 @@ def test_executa_sem_permissao_de_terminal_e_recusado(cofre: Cofre) -> None:
     assert motor.lancados == []
 
 
+def test_executa_sem_memoria_do_obsidian_e_recusado(cofre: Cofre) -> None:
+    cofre.cria_projeto("jarvis")
+    motor = _MotorFalso()
+    servico = ServicoProjetos(
+        cofre,
+        motor,
+        permissoes_atuais=lambda: {**TUDO, "observatorio": False},
+    )
+    orcamento = servico.resolve("arrume o bug", projeto="jarvis")
+    resultado = servico.executa(orcamento)
+    assert resultado.ok is False
+    assert "Obsidian" in resultado.fala
+    assert motor.lancados == []
+
+
 def test_executa_remoto_precisa_da_permissao_de_vps(cofre: Cofre) -> None:
     cofre.cria_projeto("jarvis")
     motor = _MotorFalso()
@@ -294,6 +372,39 @@ def test_executa_remoto_precisa_da_permissao_de_vps(cofre: Cofre) -> None:
     resultado = servico.executa(orcamento)
     assert resultado.ok is False
     assert "hosts remotos" in resultado.fala
+    assert motor.lancados == []
+
+
+def test_transporte_ssh_vence_o_ambiente_orca(cofre: Cofre) -> None:
+    cofre.cria_projeto(
+        "paperclip",
+        contexto=(
+            "## Execucao\n"
+            "- **Ambiente Orca:** vps-claude\n"
+            "- **Host:** vps-claude\n"
+            "- **Pasta:** /home/claude/paperclip\n"
+            "- **Transporte:** ssh\n"
+        ),
+    )
+    motor = _MotorFalso()
+    servico = _servico(cofre, motor)
+    orcamento = servico.resolve("rode os testes", projeto="paperclip")
+    assert orcamento is not None
+    servico.executa(orcamento)
+    # Com transporte SSH, o motor vai por SSH (mesmo com ambiente Orca declarado).
+    assert motor.lancados[0][1] == "/home/claude/paperclip"
+
+
+def test_destino_remoto_sem_host_ambiente_e_recusado(cofre: Cofre) -> None:
+    cofre.cria_projeto("paperclip", contexto="## Execucao\n- **Pasta:** /home/claude/paperclip\n")
+    motor = _MotorFalso()
+    servico = _servico(cofre, motor)
+    orcamento = servico.resolve("rode os testes", projeto="paperclip")
+    assert orcamento is not None
+    orcamento.destino = "vps-claude"
+    resultado = servico.executa(orcamento)
+    assert resultado.ok is False
+    assert "Contexto.md" in resultado.fala
     assert motor.lancados == []
 
 

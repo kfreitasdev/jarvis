@@ -324,6 +324,20 @@ pedido é grande demais para uma conversa, o Jarvis usa um **motor de tarefas**:
 - O caminho do cofre do Obsidian, se não for o padrão:
   `JARVIS_COFRE_OBSIDIAN=` no `.env` (veja [Avançado](#avançado-desenvolvedores)).
 
+**Se o projeto trabalha numa VPS:** declare o destino na nota `Contexto.md`:
+
+```md
+## Execucao
+- **Ambiente Orca:** vps-claude
+- **Host:** vps-claude
+- **Pasta:** /home/claude/paperclip
+- **Transporte:** orca
+```
+
+Com `Ambiente Orca`, o Jarvis cria o terminal remoto no Orca e você vê o trabalho nele. Com
+apenas `Host` e `Pasta`, ele usa SSH direto. O host não é trocado automaticamente: se o Orca
+ou a VPS declarada estiver indisponível, o Jarvis avisa e para. O `Host` é um apelido já configurado no `~/.ssh/config`; o Jarvis não guarda chave privada.
+
 **Limite honesto:** o CLI do agente só libera a **ferramenta** inteira (`Write`, `Bash`),
 nada mais estreito — não existe aprovar "só este comando" nem "só este caminho". Aprovando,
 o Jarvis libera a ferramenta para aquela tarefa e restringe o pedido à operação aprovada; a
