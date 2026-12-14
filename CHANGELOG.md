@@ -39,6 +39,18 @@ em [docs/DIARIO.md](docs/DIARIO.md).
 
 ### Corrigido
 
+- O motor abria um **shell com comando avulso** no terminal do Orca, e não o agente. Agora o
+  terminal abre com o Claude Opus 5.5 rodando (`orca agent launch --surface terminal`) e o
+  pedido é entregue dentro dele; a resposta vem pela sessão do Orca. O que o senhor vê na
+  tela é o agente trabalhando, não um prompt de comando.
+- A leitura da resposta podia trazer a mensagem de **outro agente**: o casamento agora é
+  pela janela criada (`paneKey`).
+- `delegar_tarefa` usava o tempo geral de 20 s e cortava a tarefa no meio; agora tem prazo
+  próprio, o mesmo do motor. O vigia de silêncio também aprendeu que uma tarefa em andamento
+  não é queda de rede.
+- Texto com aspas no pedido chegava cortado ao agente (aspas do PowerShell): aspas duplas
+  por dentro, agora.
+
 - O Jarvis recusava a tarefa com "destino remoto sem ambiente Orca nem host SSH" mesmo num
   projeto local: o rótulo do destino (a pasta) estava sendo confundido com host remoto.
 - A pasta do projeto agora vira o destino do agente: sem ela, o Orca abria o terminal na

@@ -459,14 +459,17 @@ class ServicoProjetos:
     def _executa_no_orca(
         self, orcamento: Orcamento, pedido: str, ao_terminar: object
     ) -> ResultadoTarefa:
-        """Roda a tarefa num terminal novo do Orca (o senhor ve o trabalho acontecendo)."""
-        sessao = self.motor.lanca_no_terminal(
+        """Roda a tarefa num terminal novo do Orca (o senhor ve o trabalho acontecendo).
+
+        O terminal abre **com o agente ja rodando** (``orca agent launch --surface
+        terminal``) e o pedido e' entregue dentro dele.
+        """
+        sessao = self.motor.lanca(
             pedido,
             worktree=orcamento.worktree or orcamento.pasta,
             ambiente=orcamento.ambiente,
             modelo=orcamento.model,
             comandos_permitidos=orcamento.comandos_permitidos or None,
-            ferramentas_permitidas=orcamento.ferramentas_liberadas or None,
         )
         return self.motor.acompanha(sessao, ao_terminar=ao_terminar)
 

@@ -33,6 +33,13 @@ __all__ = ["ToolRegistry", "confirm_timeout_for"]
 # Acoes que esperam o senhor clicar numa janela ganham mais tempo.
 SLOW_TOOLS = frozenset({"delete_to_trash"})
 
+# Acoes que demoram por nature: o agente do projeto pensa e executa por minutos.
+FERRAMENTAS_LENTAS = frozenset({"delegar_tarefa"})
+
+# Folga entre o prazo da ferramenta e o prazo do motor: o motor avisa com uma frase
+# ("a tarefa passou do tempo") e a ferramenta so corta se o motor nao responder.
+FOLGA_MOTOR_S = 60.0
+
 # A janela de confirmacao fecha sozinha esta folga ANTES de o Jarvis desistir de esperar.
 # Assim um clique atrasado em "Sim" nunca apaga nada depois que a IA ja ouviu "falhou".
 DIALOG_MARGIN_S = 10.0
@@ -185,11 +192,20 @@ class ToolRegistry:
     def timeout_for(self, name: str, settings: Settings) -> float:
         """Tempo limite (segundos) para executar a ferramenta.
 
+        A delegacao de tarefa tem prazo proprio (``motor_timeout_s``): o agente
+        pensa e executa por minutos, e o tempo padrao de 20 s cortaria a tarefa
+        no meio. As demais ferramentas seguem o tempo geral.
+
         Args:
             name: nome da ferramenta.
-            settings: configuracoes com ``tool_timeout_s`` e ``delete_timeout_s``.
+            settings: configuracoes com ``tool_timeout_s``, ``delete_timeout_s`` e
+                ``motor_timeout_s``.
         """
-        return settings.delete_timeout_s if name in SLOW_TOOLS else settings.tool_timeout_s
+        if name in SLOW_TOOLS:
+            return settings.delete_timeout_s
+        if name in FERRAMENTAS_LENTAS:
+            return settings.motor_timeout_s + FOLGA_MOTOR_S
+        return settings.tool_timeout_s
 
     @property
     def guard(self) -> PathGuard:

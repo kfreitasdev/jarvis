@@ -42,8 +42,9 @@ __all__ = [
     "binario_claude",
 ]
 
-# O id do agente no Orca.
-AGENTE_CLAUDE = "Claude Opus 5.5"
+# O id do agente no Orca (``orca agent installed``): o nome no menu e' "Claude Opus 5.5", mas
+# o id que o ``--agent`` aceita e' "Claude Opus 5.5".
+AGENTE_CLAUDE = "claude"
 
 MODELO_PADRAO = "claude-sonnet-5-5"
 MARCADOR_FIM = "FIM_TAREFA"
@@ -67,6 +68,19 @@ ERRO_ORCA = (
     "Não consegui falar com o Orca, senhor. Ele está aberto? "
     "O motor de tarefas precisa dele para abrir o terminal do agente."
 )
+
+
+def _arg_powershell(parte: str) -> str:
+    """Cita um argumento para a linha de comando do PowerShell.
+
+    O texto do pedido pode ter aspas (``Rode o comando "echo x"``). No PowerShell,
+    uma aspa dupla dentro de um argumento entre aspas fecha o argumento: o texto
+    chega cortado no agente. A aspa dupla por dentro e' ``""``.
+    """
+    if not any(caractere in parte for caractere in ' \t"'):
+        return parte
+    dentro = parte.replace('"', '""')
+    return f'"{dentro}"'
 
 
 def seletor_orca(worktree: str) -> str:
@@ -106,6 +120,8 @@ class SessaoAgente:
     comandos: list[str] = field(default_factory=list)
     aprovada: bool = False
     modo: str = "orca"  # "orca" (sessao de agente), "terminal" ou "direto"
+    # Janela do agente no Orca (paneKey): identifica a sessao recem-criada.
+    pane_key: str = ""
     # Onde o agente deixa o JSON do resultado (modo terminal local).
     arquivo_resultado: Path | None = None
     # Em host remoto, o arquivo existe no shell remoto e e lido por ``cat`` via Orca.
@@ -289,7 +305,11 @@ class Motor:
         modelo: str = "",
         comandos_permitidos: list[str] | None = None,
     ) -> SessaoAgente:
-        """Cria um terminal NOVO com o agente e entrega o pedido.
+        """Abre o agente (Claude Opus 5.5) num terminal NOVO do Orca e entrega o pedido.
+
+        O terminal ja abre **com o agente rodando** (``--surface terminal``): o senhor ve
+        o Claude Opus 5.5 na tela, nao um shell com um comando avulso. O pedido vai
+        entregue ao agente, e a resposta se le pela sessao do Orca.
 
         Args:
             pedido: o enunciado da tarefa (ja com o contexto do projeto).
@@ -316,6 +336,8 @@ class Motor:
             self._agente,
             "--worktree",
             seletor_orca(worktree),
+            "--surface",
+            "terminal",
             "--prompt",
             prompt,
             "--model",
@@ -325,12 +347,15 @@ class Motor:
         dados = self._roda(argumentos, ambiente=ambiente)
         resultado = dados.get("result") or {}
         desfecho = resultado.get("outcome") or {}
-        sessao_id = str(desfecho.get("orcaSessionId") or "")
         handle = str(desfecho.get("handle") or "")
-        if not sessao_id:
-            sessao_id = self._procura_sessao(worktree=worktree, ambiente=ambiente)
-        if not sessao_id:
-            raise MotorIndisponivel("o Orca criou o terminal mas nao registrou a sessao do agente")
+        pane_key = str(desfecho.get("paneKey") or "")
+        sessao_id = str(desfecho.get("orcaSessionId") or "")
+        if not sessao_id and pane_key:
+            # O agente terminal so ganha id quando reporta ao Orca: pode levar alguns
+            # segundos. A sessao e' procurada no acompanhamento, pelo paneKey.
+            sessao_id = self._procura_sessao(
+                worktree=worktree, ambiente=ambiente, pane_key=pane_key
+            )
         logger.info(
             "agente lancado: sessao=%s handle=%s destino=%s", sessao_id, handle, ambiente or "local"
         )
@@ -342,6 +367,7 @@ class Motor:
             ambiente=ambiente,
             modelo=modelo_final,
             modo="orca",
+            pane_key=pane_key,
         )
 
     @staticmethod
@@ -362,11 +388,27 @@ class Motor:
             f"a linha {MARCADOR_FIM}."
         )
 
-    def _procura_sessao(self, *, worktree: str, ambiente: str) -> str:
-        """Acha a sessao do agente recem-criado (quando o lancamento nao devolveu o id)."""
-        dados = self._roda(["agent", "list", "--worktree", worktree, "--json"], ambiente=ambiente)
+    def _procura_sessao(self, *, worktree: str, ambiente: str, pane_key: str = "") -> str:
+        """Acha a sessao do agente recem-criado.
+
+        O agente terminal so ganha ``orcaSessionId`` quando reporta ao Orca. A janela
+        (``paneKey``) diz qual agente e' o nosso: sem esse casamento, a leitura poderia
+        trazer a resposta de outro agente (o ultimo da lista).
+        """
+        dados = self._roda(
+            ["agent", "list", "--worktree", seletor_orca(worktree), "--json"],
+            ambiente=ambiente,
+        )
         resultado = dados.get("result") or {}
         agentes = resultado.get("agents") or []
+        if pane_key:
+            for agente in agentes:
+                if isinstance(agente, dict) and agente.get("paneKey") == pane_key:
+                    achado = str(agente.get("orcaSessionId") or "")
+                    if achado:
+                        return achado
+            # O agente ainda nao reportou: nao vale adivinhar (seria a sessao de outro).
+            return ""
         candidatos = [
             str(agente.get("orcaSessionId") or "")
             for agente in agentes
@@ -449,7 +491,9 @@ class Motor:
             # ``$HOME`` expande no shell remoto; nao use shlex.quote no executavel.
             linha = executavel + " " + " ".join(shlex.quote(parte) for parte in comando[1:])
         else:
-            linha = "& " + " ".join(f'"{parte}"' if " " in parte else parte for parte in comando)
+            # No PowerShell, um argumento com aspas precisa de aspas DUPLAS por dentro
+            # (o & e' o operador de chamada, e o --plugin-dir do Orca injeta aspas).
+            linha = "& " + " ".join(_arg_powershell(parte) for parte in comando)
         if remoto:
             # Terminal Unix: ``Out-File`` nao existe no Linux. O marcador evita ler o
             # arquivo enquanto o processo ainda o grava.
@@ -659,6 +703,13 @@ class Motor:
         """
         if sessao.modo == "terminal":
             return self.le_terminal(sessao)
+        if not sessao.orca_session_id:
+            # O agente terminal so ganha id quando reporta: tenta achar pela janela.
+            sessao.orca_session_id = self._procura_sessao(
+                worktree=sessao.worktree, ambiente=sessao.ambiente, pane_key=sessao.pane_key
+            )
+            if not sessao.orca_session_id:
+                return None
         try:
             dados = self._roda(
                 ["agent", "read", sessao.orca_session_id, "--limit", "40", "--json"],

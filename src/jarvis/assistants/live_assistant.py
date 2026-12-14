@@ -31,6 +31,7 @@ from jarvis.errors import (
     tipo_de_queda,
 )
 from jarvis.persona import build_system_prompt
+from jarvis.tools import FERRAMENTAS_LENTAS
 
 if TYPE_CHECKING:
     from jarvis.config import Settings
@@ -51,6 +52,9 @@ MSG_ACOES_DEMAIS = (
 )
 TERMINAL_MAX_CHARS = 300  # o terminal mostra so o comeco da acao (read_file traz 20 mil)
 ECHO_GAP_S = 0.2  # folga apos a fala para o eco morrer antes de reabrir o microfone
+# Folga do prazo do vigia quando a acao em andamento e' longa: o modelo so responde
+# quando o agente acaba, e o vigia nao pode derrubar a sessao nesse meio tempo.
+LENTO_FOLGA_S = 120.0
 PLAYBACK_SLICE_BYTES = 2_048  # ~42 ms de audio a 24 kHz: o orb pulsa no ritmo da fala
 MIC_LEVEL_FACTOR = 0.6  # ao ouvir, o orb reage ao microfone de forma mais discreta
 INVALID_KEY_MESSAGE = (
@@ -103,6 +107,7 @@ class LiveAssistant:
         self.failures = 0  # quedas seguidas da conexao
         self._conectou_em: float | None = None  # relogio da ultima conexao (sessao estavel?)
         self._tool_tasks: set[asyncio.Task[None]] = set()  # acoes rodando em segundo plano
+        self._acoes_lentas: set[str] = set()  # acoes longas em andamento (delegar tarefa)
         self._heard_at: float | None = None  # ultima vez que ouviu o senhor (para medir atraso)
         self._answer_logged = False
         self.audio: AudioIO | None = None
@@ -351,6 +356,8 @@ class LiveAssistant:
         """Derruba a sessao (SemRespostaError) se o modelo ficar mudo depois da fala.
 
         Acao em andamento nao conta como silencio: enquanto ela roda, o prazo e empurrado.
+        Uma acao LENTA (delegar uma tarefa ao agente) empurra o prazo pelo tempo dela:
+        o modelo fica calado enquanto o agente trabalha, e isso nao e' queda de rede.
         """
         step = max(0.01, min(WATCHDOG_STEP_S, self.settings.resposta_timeout_s / 4))
         while True:
@@ -360,7 +367,12 @@ class LiveAssistant:
                 continue
             now = self._clock()
             if self._tools_running():
-                self._reply_deadline = now + self.settings.resposta_timeout_s
+                # Acao lenta: o modelo so responde quando ela acabar. O prazo e' o dela
+                # mais a folga do motor.
+                if self._acao_lenta_rodando():
+                    self._reply_deadline = now + self.settings.motor_timeout_s + LENTO_FOLGA_S
+                else:
+                    self._reply_deadline = now + self.settings.resposta_timeout_s
                 continue
             if now >= deadline:
                 logger.warning(
@@ -368,6 +380,10 @@ class LiveAssistant:
                     self.settings.resposta_timeout_s,
                 )
                 raise SemRespostaError("o modelo nao respondeu a tempo")
+
+    def _acao_lenta_rodando(self) -> bool:
+        """True quando alguma acao em andamento e' das lentas (delegar tarefa)."""
+        return bool(self._acoes_lentas)
 
     # --------------------------------------------------------------------- tarefas
     async def _listen(self, session: Any) -> None:
@@ -525,11 +541,17 @@ class LiveAssistant:
                 self._notify_tool(name, ok=False)
                 result = MSG_ACOES_DEMAIS
             else:
+                lenta = name in FERRAMENTAS_LENTAS
+                if lenta:
+                    self._acoes_lentas.add(name)
                 try:
                     result = await self._execute(name, call.args or {})
                 except Exception as error:  # noqa: BLE001 - toda acao pedida recebe resposta
                     logger.exception("falha inesperada ao executar %s", name)
                     result = friendly_message(error)
+                finally:
+                    if lenta:
+                        self._acoes_lentas.discard(name)
             _print_safe(_linha_de_acao(name, call.args, result))
             responses.append(
                 types.FunctionResponse(

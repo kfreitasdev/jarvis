@@ -203,6 +203,57 @@ def test_seletor_orca_com_pasta_comum() -> None:
     assert seletor_orca("path:/home/x") == "path:/home/x"
 
 
+def test_lanca_usa_o_agente_do_orca_em_surface_terminal() -> None:
+    """O terminal abre com o agente JA rodando (nao um shell com comando avulso)."""
+    from jarvis.projetos.motor import Motor
+
+    motor = Motor(orca="orca-falso")
+    pedidos: list[list[str]] = []
+
+    def roda(argumentos: list[str], **kwargs: Any) -> dict[str, Any]:
+        pedidos.append(argumentos)
+        return {"result": {"outcome": {"kind": "terminal", "handle": "h1", "paneKey": "p1"}}}
+
+    motor._roda = roda  # type: ignore[method-assign]
+    sessao = motor.lanca("faça algo", worktree="C:/repos/x")
+    argumentos = pedidos[0]
+    assert argumentos[:2] == ["agent", "launch"]
+    assert "--surface" in argumentos
+    assert argumentos[argumentos.index("--surface") + 1] == "terminal"
+    assert sessao.pane_key == "p1"
+    assert sessao.modo == "orca"
+
+
+def test_procura_sessao_so_devolve_o_agente_da_janela() -> None:
+    """Sem casamento pela janela, a leitura poderia trazer a resposta de outro agente."""
+    from jarvis.projetos.motor import Motor
+
+    motor = Motor(orca="orca-falso")
+
+    def roda(argumentos: list[str], **kwargs: Any) -> dict[str, Any]:
+        return {
+            "result": {
+                "agents": [
+                    {"orcaSessionId": "outro", "paneKey": "janela-outra"},
+                    {"orcaSessionId": "nosso", "paneKey": "janela-nossa"},
+                ]
+            }
+        }
+
+    motor._roda = roda  # type: ignore[method-assign]
+    achada = motor._procura_sessao(  # noqa: SLF001 - metodo interno a testar
+        worktree="C:/repos/x", ambiente="", pane_key="janela-nossa"
+    )
+    assert achada == "nosso"
+    # A janela do agente novo ainda nao reportou: nao vale adivinhar.
+    assert (
+        motor._procura_sessao(  # noqa: SLF001
+            worktree="C:/repos/x", ambiente="", pane_key="janela-nova"
+        )
+        == ""
+    )
+
+
 def test_motor_sem_orca_avisa() -> None:
     motor = Motor(orca="orca-que-nao-existe")
     with pytest.raises(MotorIndisponivel):
@@ -277,12 +328,6 @@ class _MotorFalso:
             pedido = f"{pedido}\n\n{', '.join(kwargs['comandos_permitidos'])}"
         self.lancados.append((pedido, kwargs.get("worktree", "")))
         return SessaoAgente(orca_session_id="s1", handle="h1")
-
-    def lanca_no_terminal(self, pedido: str, **kwargs: Any) -> SessaoAgente:
-        if kwargs.get("comandos_permitidos"):
-            pedido = f"{pedido}\n\n{', '.join(kwargs['comandos_permitidos'])}"
-        self.lancados.append((pedido, kwargs.get("worktree", "")))
-        return SessaoAgente(handle="h1", modo="terminal")
 
     def acompanha(self, sessao: SessaoAgente, **_k: Any) -> ResultadoTarefa:
         return self.resultado

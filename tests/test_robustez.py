@@ -626,6 +626,32 @@ def test_vigia_espera_acao_lenta_e_depois_cobra_resposta(cena: Callable[..., Cen
     _rodar(cenario)
 
 
+def test_vigia_nao_derruba_a_sessao_durante_tarefa_delegada(
+    cena: Callable[..., Cena],
+) -> None:
+    """Delegar tarefa demora: o vigia nao pode chamar isso de queda de rede."""
+    c = cena(resposta_timeout_s=0.15, motor_timeout_s=5.0)
+
+    async def cenario() -> None:
+        acao = asyncio.create_task(asyncio.sleep(0.4))
+        c.jarvis._tool_tasks.add(acao)
+        c.jarvis._acoes_lentas.add("delegar_tarefa")
+        c.jarvis._arm_reply_deadline()
+        vigia = asyncio.create_task(c.jarvis._watch_reply())
+        await asyncio.sleep(0.4)
+        # O prazo foi empurrado pelo tempo da acao lenta: ainda nao e' queda.
+        assert not vigia.done()
+        assert c.jarvis._reply_deadline is not None
+        assert c.jarvis._reply_deadline > c.jarvis._clock() + 1.0
+        c.jarvis._acoes_lentas.discard("delegar_tarefa")
+        vigia.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await vigia
+        await acao
+
+    _rodar(cenario)
+
+
 def test_ferramenta_com_erro_inesperado_sempre_responde(
     cena: Callable[..., Cena], monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -114,6 +114,13 @@ def test_timeout_for(registry: ToolRegistry, settings: Settings) -> None:
     assert registry.timeout_for("open_app", settings) == settings.tool_timeout_s
 
 
+def test_delegar_tarefa_tem_prazo_proprio(registry: ToolRegistry, settings: Settings) -> None:
+    # A tarefa roda por minutos: o tempo geral de 20 s cortaria o trabalho no meio.
+    prazo = registry.timeout_for("delegar_tarefa", settings)
+    assert prazo > settings.tool_timeout_s
+    assert prazo >= settings.motor_timeout_s
+
+
 def test_guard_protege_project_root(registry: ToolRegistry, settings: Settings) -> None:
     assert isinstance(registry.guard, PathGuard)
     assert registry.guard.is_protected(settings.project_root)

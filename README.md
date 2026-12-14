@@ -308,9 +308,9 @@ pedido é grande demais para uma conversa, o Jarvis usa um **motor de tarefas**:
 1. **Você pede na conversa.** "Jarvis, no projeto equipe-dados, roda os testes do dbt."
 2. **O Jarvis pergunta de qual projeto é** (se você não disse). Sem a sua confirmação, nada
    é encaminhado — ele não adivinha o projeto.
-3. **O agente abre um terminal novo no Orca** e recebe o pedido com o contexto do projeto
-   (as notas do Obsidian e os caminhos). Ele já lê o `CLAUDE.md` e os scripts do repositório
-   sozinho: as regras do projeto valem sobre o pedido do Jarvis.
+3. **O agente abre num terminal novo do Orca** e recebe o pedido **dentro dele**: o senhor
+   vê o Claude Opus 5.5 na tela do terminal, trabalhando. Ele já lê o `CLAUDE.md` e os
+   scripts do repositório sozinho: as regras do projeto valem sobre o pedido do Jarvis.
 4. **Toda operação que precisa de aprovação abre uma janela** com o destino e a operação
    exatas. Só o seu clique libera; sem ele, o agente para naquele passo.
 5. **No fim, o Jarvis fala o resultado** e registra a tarefa nas notas do projeto
