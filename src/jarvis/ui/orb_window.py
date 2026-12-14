@@ -177,6 +177,10 @@ class OrbWindow:
             ) from error
         self._webview = webview
         self._ready = threading.Event()
+        # A janela fechada: o WebView2 e' descartado e nao aceita mais JavaScript.
+        self._closed = threading.Event()
+        # Lock so do JavaScript (o estado usa o ``_lock``).
+        self._js_lock = threading.Lock()
         self._lock = threading.Lock()
         self._state: State = "idle"
         self._last_level = 0.0
@@ -198,6 +202,9 @@ class OrbWindow:
             background_color=BACKGROUND,
         )
         self._window.events.loaded += self._on_loaded
+        # O evento "closed" existe no pywebview; em teste pode faltar.
+        if hasattr(self._window.events, "closed"):
+            self._window.events.closed += self._on_closed
 
     # ------------------------------------------------------------------ ciclo de vida
     def start(self, worker: Callable[[], None]) -> None:
@@ -211,11 +218,16 @@ class OrbWindow:
         try:
             self._webview.start(thread.start, icon=icon)
         finally:
+            self._closed.set()  # a janela morreu: nada mais de JavaScript para ela
             self._api._encerrar()  # janela fechada: solta o microfone do teste
 
     def _on_loaded(self) -> None:
         self._ready.set()
         self._enqueue(f"window.jarvis.setState({json.dumps(self._state)})")
+
+    def _on_closed(self) -> None:
+        """A janela foi fechada: o WebView2 e' descartado e nao aceita mais JavaScript."""
+        self._closed.set()
 
     # ------------------------------------------------------------ AssistantObserver
     def on_state(self, state: State) -> None:
@@ -310,10 +322,18 @@ class OrbWindow:
                 self._run_js(mic)
 
     def _run_js(self, code: str) -> None:
-        """Executa JavaScript na janela; ignora erros (janela fechando, ainda carregando)."""
-        if not self._ready.is_set():
+        """Executa JavaScript na janela; ignora erros (janela fechando, ainda carregando).
+
+        O lock e' so do JavaScript: a janela pode travar no ``evaluate_js``, e o
+        assistente nao pode ficar esperando por isso (o estado e' guardado em outro
+        lock, que este nao segura).
+        """
+        if not self._ready.is_set() or self._closed.is_set():
             return
         try:
-            self._window.evaluate_js(code)
+            with self._js_lock:
+                if self._closed.is_set():
+                    return
+                self._window.evaluate_js(code)
         except Exception:  # noqa: BLE001 - a interface nunca pode derrubar o assistente
             logger.debug("falha ao atualizar o orb", exc_info=True)
