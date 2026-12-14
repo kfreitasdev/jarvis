@@ -9,7 +9,8 @@ mundo que baixar o projeto, seja pelo instalador, seja pelo código.
 - A IA só pode escolher entre as ferramentas registradas no `ToolRegistry`
   (`src/jarvis/tools/__init__.py`). Qualquer outro nome é recusado.
 - **Nunca** existe uma ferramenta de "rodar comando no terminal" **na conversa**.
-- Ferramentas que existem: data e hora; listar, abrir e fechar apps; abrir sites e pesquisar;
+- Ferramentas que existem: data e hora; listar, abrir e fechar apps (incluindo abrir o Orca
+  instalado pelo nome); abrir sites e pesquisar;
   criar, listar, localizar, abrir, mover/renomear e copiar arquivos e pastas; criar arquivo de
   texto; mandar para a Lixeira (com confirmação manual); e **encaminhar uma tarefa a um
   agente** (ver [1.2](#12-o-motor-de-tarefas-o-agente-do-projeto)).

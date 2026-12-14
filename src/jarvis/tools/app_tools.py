@@ -38,6 +38,7 @@ APPS: dict[str, tuple[str | None, tuple[str, ...]]] = {
     "vs code": ("code", ("code.exe",)),
     "spotify": ("spotify", ("spotify.exe",)),
     "whatsapp": ("whatsapp:", ("whatsapp.exe", "whatsapp.root.exe")),
+    "orca": (None, ("orca.exe", "Orca.exe")),
 }
 APP_NAMES: tuple[str, ...] = tuple(APPS)
 
@@ -164,7 +165,24 @@ def is_blocked_name(nome: str) -> bool:
     return any(_contem_frase(nome, frase) for frase in BLOCKED_SHORTCUT_WORDS)
 
 
-# ------------------------------------------------------------------ atalhos .lnk
+def _orca_executavel() -> str | None:
+    """Acha o executavel instalado do Orca sem aceitar caminho vindo da conversa.
+
+    A janela do Orca vem primeiro (``Programs\\Orca\\Orca.exe``); a CLI
+    (``resources\\bin\\orca.exe``) e' o executavel de linha de comando.
+    """
+    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("APPDATA", "")):
+        if not base:
+            continue
+        for caminho in (
+            Path(base) / "Programs" / "Orca" / "Orca.exe",
+            Path(base) / "Programs" / "orca" / "Orca.exe",
+        ):
+            if caminho.is_file():
+                return str(caminho)
+    return None
+
+
 def start_menu_folders() -> list[Path]:
     """Pastas "Programas" do Menu Iniciar do usuario e de todos os usuarios."""
     pastas: list[Path] = []
@@ -376,6 +394,15 @@ class AppTools:
         if key == "navegador":
             webbrowser.open("about:blank")
             return "Navegador aberto."
+        if key == "orca":
+            executavel = _orca_executavel()
+            if executavel is None:
+                return "Senhor, não encontrei o Orca instalado."
+            try:
+                windows.open_with_shell(executavel)
+            except OSError:
+                return "Senhor, o Windows não conseguiu abrir o Orca."
+            return "Orca aberto."
         command = APPS.get(key, (None, ()))[0]
         if command is not None:
             try:

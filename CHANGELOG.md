@@ -39,6 +39,10 @@ em [docs/DIARIO.md](docs/DIARIO.md).
 
 ### Corrigido
 
+- O Jarvis dizia que não tinha permissão para abrir o Orca: o Orca virou aplicativo
+  conhecido (`open_app`), com o executável instalado achado no `%LOCALAPPDATA%\Programs`.
+  Abrir o programa usa a permissão **Abrir e fechar programas**, que já existia.
+
 - O Jarvis abria a Calculadora (e outros apps modernos do Windows) mas não a via para listar ou
   fechar: a janela desses apps pertence ao `ApplicationFrameHost.exe`, que é protegido. Agora ele
   acha o processo real dentro da moldura.

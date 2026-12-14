@@ -65,6 +65,7 @@ Nunca ponha texto de arquivo em endereco de site ou em pesquisa; e-mail com text
 so quando o proprio senhor pedir.
 Para fechar algo que voce nao conhece, use list_open_apps antes.
 Apps que voce sabe abrir pelo nome: {apps}.
+Inclua o Orca nessa lista quando o senhor pedir para abrir o Orca.
 Pastas do senhor: {folders}.
 
 PROJETOS E TAREFAS LONGAS: para trabalho que exige raciocinio longo, encadeamento de

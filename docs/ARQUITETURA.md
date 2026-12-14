@@ -334,7 +334,7 @@ lógica de voz.
 | `jarvis/tools/permissoes.py` | Modelo das permissões (`arquivos` em 4 níveis, `apps`, `internet`, `email`, `outros_drives`, `terminais`, `observatorio`, `vps`), padrão tudo desligado, mapa ferramenta → exigência (ferramenta fora do mapa = bloqueada), mensagens e a lista "Sempre bloqueado" do painel. Uma exigência pode ser uma lista: basta uma delas valer (o motor de tarefas é liberado pelo terminal local **ou** por um host remoto). |
 | `jarvis/tools/office_tools.py` | `draft_email`: `mailto:` quando cabe, senão `.eml` com `X-Unsent: 1` em `Documentos\Jarvis\Rascunhos`. Nunca envia. |
 | `jarvis/tools/system_tools.py` | `current_time`. |
-| `jarvis/tools/app_tools.py` | `list_open_apps`, `open_app`, `close_app`. |
+| `jarvis/tools/app_tools.py` | `list_open_apps`, `open_app`, `close_app`. O Orca entra como app conhecido: o executável instalado é achado no `%LOCALAPPDATA%\Programs`, sem caminho vindo da conversa. |
 | `jarvis/tools/web_tools.py` | `open_website`, `web_search`. |
 | `jarvis/tools/file_tools.py` | `create_folder`, `list_folder`, `find_file`, `open_file`, `move_or_rename`, `copy_item`, `create_text_file`, `read_file` (texto, PDF com texto, Word, Excel; até 25 MB e 20 mil caracteres), `write_word_document` (`.docx` novo, nunca sobrescreve), `delete_to_trash`. |
 | `jarvis/tools/projeto_tools.py` | `delegar_tarefa`: a única ponte da conversa com o motor. Sem o nome do projeto, devolve os candidatos para o Jarvis perguntar; com ele, entrega a tarefa ao agente e devolve o resultado (falando e registrando). |

@@ -318,7 +318,9 @@ pedido é grande demais para uma conversa, o Jarvis usa um **motor de tarefas**:
 
 **O que você precisa:**
 
-- O **Orca** aberto (é ele que abre o terminal do agente) e o `claude` instalado.
+- **O Orca** (quando instalado) também pode ser aberto pela conversa: diga "abra o Orca".
+  Isso usa **Abrir e fechar programas**, não a permissão **Motor de tarefas**. A tarefa de
+  projeto continua usando a permissão de terminal/VPS separadamente.
 - As permissões **Motor de tarefas**, **Memória do Obsidian** e **Hosts remotos** ligadas
   (na engrenagem, aba Permissões). Todas desligadas por padrão.
 - O caminho do cofre do Obsidian, se não for o padrão:

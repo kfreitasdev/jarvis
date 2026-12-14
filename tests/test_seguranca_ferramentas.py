@@ -666,6 +666,13 @@ def test_a3_nunca_por_caminho(menu, nome: str) -> None:
     assert abertos == []
 
 
+def test_a3_orca_abre_executavel_instalado(shell, monkeypatch: pytest.MonkeyPatch) -> None:
+    caminho = r"C:\\Users\\user\\AppData\\Local\\Programs\\orca\\resources\\bin\\orca.exe"
+    monkeypatch.setattr(app_tools, "_orca_executavel", lambda: caminho)
+    assert AppTools().open_app("Orca") == "Orca aberto."
+    assert shell == [caminho]
+
+
 def test_a3_apps_conhecidos_continuam(menu) -> None:
     _, abertos = menu
     assert AppTools().open_app("Calculadora") == "Calculadora aberto."
