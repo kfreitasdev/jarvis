@@ -152,6 +152,16 @@ def montar_html(
     return pagina
 
 
+def _objeto_descartado(erro: BaseException) -> bool:
+    """True quando o erro e' "objeto descartado" (a janela foi destruida).
+
+    O pywebview nao passa a excecao do .NET: ele registra e devolve None. A mensagem
+    chega pelo log do pywebview, entao a deteccao olha o texto do erro.
+    """
+    texto = f"{type(erro).__name__}: {erro}".lower()
+    return "descar" in texto or "disposed" in texto
+
+
 class OrbWindow:
     """Janela do orb (1280x760, minimo 900x600). Implementa o ``AssistantObserver``.
 
@@ -202,9 +212,10 @@ class OrbWindow:
             background_color=BACKGROUND,
         )
         self._window.events.loaded += self._on_loaded
-        # O evento "closed" existe no pywebview; em teste pode faltar.
-        if hasattr(self._window.events, "closed"):
-            self._window.events.closed += self._on_closed
+        # O "closing" dispara ANTES de o WebView2 ser descartado (o "closed" vem depois,
+        # e nesse meio tempo o evaluate_js estoura ObjectDisposedException).
+        if hasattr(self._window.events, "closing"):
+            self._window.events.closing += self._on_closing
 
     # ------------------------------------------------------------------ ciclo de vida
     def start(self, worker: Callable[[], None]) -> None:
@@ -225,8 +236,8 @@ class OrbWindow:
         self._ready.set()
         self._enqueue(f"window.jarvis.setState({json.dumps(self._state)})")
 
-    def _on_closed(self) -> None:
-        """A janela foi fechada: o WebView2 e' descartado e nao aceita mais JavaScript."""
+    def _on_closing(self) -> None:
+        """A janela esta fechando: o WebView2 sera descartado e nao aceita mais JavaScript."""
         self._closed.set()
 
     # ------------------------------------------------------------ AssistantObserver
@@ -327,6 +338,9 @@ class OrbWindow:
         O lock e' so do JavaScript: a janela pode travar no ``evaluate_js``, e o
         assistente nao pode ficar esperando por isso (o estado e' guardado em outro
         lock, que este nao segura).
+
+        Se a janela for destruida no meio (o WebView2 e' descartado antes do aviso de
+        fechamento), o erro e' de objeto descartado: e' o fim da janela, nao uma falha.
         """
         if not self._ready.is_set() or self._closed.is_set():
             return
@@ -335,5 +349,8 @@ class OrbWindow:
                 if self._closed.is_set():
                     return
                 self._window.evaluate_js(code)
-        except Exception:  # noqa: BLE001 - a interface nunca pode derrubar o assistente
+        except Exception as erro:  # noqa: BLE001 - a interface nunca pode derrubar o assistente
+            if _objeto_descartado(erro):
+                self._closed.set()
+                return
             logger.debug("falha ao atualizar o orb", exc_info=True)
