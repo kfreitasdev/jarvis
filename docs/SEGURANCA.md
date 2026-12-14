@@ -56,6 +56,9 @@ Orca e trabalha com as regras do próprio projeto. As regras continuam valendo:
   nota `Contexto.md` do projeto (o ambiente Orca, o host SSH e a pasta). Se o destino
   declarado estiver indisponível, o Jarvis avisa e **não** redireciona a tarefa para outro
   host. O host SSH é um apelido do `~/.ssh/config`: o Jarvis não guarda nem lê chave privada.
+- **Registrar projeto é outra ação.** `registrar_projeto` cria a pasta do projeto no cofre
+  (com `Contexto.md`, `Decisoes.md` e `Tarefas.md`) e guarda a pasta de trabalho. Ela exige
+  a permissão **Memória do Obsidian** e nunca sobrescreve uma nota existente.
 - Permissões novas no painel: **Motor de tarefas** (terminal local), **Memória do Obsidian**
   (ler e escrever notas) e **Hosts remotos (VPS)**. Todas desligadas por padrão.
 

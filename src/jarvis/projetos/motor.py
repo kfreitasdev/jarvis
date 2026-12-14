@@ -69,6 +69,23 @@ ERRO_ORCA = (
 )
 
 
+def seletor_orca(worktree: str) -> str:
+    """Seletor de worktree para a CLI do Orca.
+
+    O Orca aceita ``path:<pasta>``, ``id:<id>::<pasta>``, ``active`` e afins. Uma
+    pasta comum (``C:/repos/x`` ou ``/home/claude/x``) precisa do prefixo ``path:``,
+    senao o Orca recusa o pedido.
+    """
+    texto = (worktree or "").strip()
+    if not texto:
+        return "active"
+    if texto.startswith(("path:", "id:", "name:", "branch:", "issue:", "folder:", "identity:")):
+        return texto
+    if texto in ("active", "current"):
+        return texto
+    return f"path:{texto}"
+
+
 class MotorIndisponivel(RuntimeError):
     """O Orca (ou o agente) nao respondeu."""
 
@@ -298,7 +315,7 @@ class Motor:
             "--agent",
             self._agente,
             "--worktree",
-            worktree,
+            seletor_orca(worktree),
             "--prompt",
             prompt,
             "--model",
@@ -409,6 +426,10 @@ class Motor:
         ]
         if ferramentas_permitidas:
             comando += ["--allowedTools", ",".join(ferramentas_permitidas)]
+        # O Orca recusa um seletor vazio: sem worktree, ele usa o da sessão ativa.
+        if not worktree:
+            worktree = "active"
+        worktree = seletor_orca(worktree)
         # O terminal remoto e Unix; o local usa PowerShell para manter o comportamento
         # existente. O arquivo remoto e lido por uma segunda chamada no mesmo ambiente.
         remoto = bool(ambiente)

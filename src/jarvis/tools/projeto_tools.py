@@ -28,7 +28,7 @@ MAX_RESULT_CHARS = 20_000
 class ProjetoTools:
     """Acoes de projeto expostas a IA (delegar uma tarefa a um agente)."""
 
-    TOOL_NAMES: ClassVar[tuple[str, ...]] = ("delegar_tarefa",)
+    TOOL_NAMES: ClassVar[tuple[str, ...]] = ("delegar_tarefa", "registrar_projeto")
 
     def __init__(self, settings: Settings, servico: ServicoProjetos | None = None) -> None:
         """Cria as ferramentas de projeto.
@@ -70,6 +70,34 @@ class ProjetoTools:
         if resultado.registrado:
             partes.append(f"(Registrei a tarefa nas notas do projeto {orcamento.projeto}.)")
         return "\n\n".join(partes)
+
+    def registrar_projeto(self, nome: str, contexto: str = "", pasta: str = "") -> str:
+        """Registra um projeto na memoria do Obsidian (a pasta do projeto).
+
+        Use quando o senhor pedir para criar ou cadastrar um projeto novo, ou
+        quando o trabalho acontece numa pasta que ainda nao tem projeto. A pasta
+        e' onde o agente vai trabalhar; sem ela, o projeto fica sem destino.
+
+        Args:
+            nome: o nome do projeto (o nome da pasta no cofre).
+            contexto: o que o projeto e (aparece na nota de contexto).
+            pasta: a pasta onde o trabalho acontece.
+        """
+        nome = (nome or "").strip()
+        if not nome:
+            return "Não recebi o nome do projeto, senhor."
+        if not self._servico.cofre.existe:
+            return MSG_COFRE_AUSENTE
+        try:
+            projeto = self._servico.cofre.cria_projeto(nome, contexto=contexto)
+        except ValueError as erro:
+            return f"Senhor, não consegui criar o projeto: {erro}"
+        partes = [f"Projeto {projeto.nome} registrado no Obsidian."]
+        if pasta:
+            self._servico.registra_pasta(projeto.nome, pasta)
+            partes.append(f"Pasta de trabalho: {pasta}")
+        partes.append(f"Contexto: {self._servico.cofre.pasta_projetos / projeto.nome}")
+        return " ".join(partes)
 
     def _pergunta_projeto(self, pedido: str) -> str:
         """Monta a pergunta de projeto (a IA leva ao senhor, na conversa)."""

@@ -62,6 +62,8 @@ CONTRATO: dict[str, tuple[str, Any] | None] = {
     "delete_to_trash": ("arquivos", "ler_gravar_excluir"),
     # o motor de tarefas e' liberado pelo terminal local OU por um host remoto
     "delegar_tarefa": (("terminais", True), ("vps", True)),
+    # registrar projeto escreve na memoria do cofre
+    "registrar_projeto": ("observatorio", True),
 }
 
 

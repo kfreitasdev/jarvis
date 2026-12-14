@@ -39,6 +39,15 @@ em [docs/DIARIO.md](docs/DIARIO.md).
 
 ### Corrigido
 
+- O Jarvis recusava a tarefa com "destino remoto sem ambiente Orca nem host SSH" mesmo num
+  projeto local: o rótulo do destino (a pasta) estava sendo confundido com host remoto.
+- A pasta do projeto agora vira o destino do agente: sem ela, o Orca abria o terminal na
+  pasta ativa, e não no projeto.
+- O Orca recusava worktree em caminho comum (`C:/repos/x`): o seletor agora usa o prefixo
+  `path:`, e worktree vazio vira `active`.
+- Nova ação `registrar_projeto`: o senhor cria o projeto pela conversa ("cria o projeto X na
+  pasta Y") em vez de editar as notas do Obsidian à mão.
+
 - O Jarvis dizia que não tinha permissão para abrir o Orca: o Orca virou aplicativo
   conhecido (`open_app`), com o executável instalado achado no `%LOCALAPPDATA%\Programs`.
   Abrir o programa usa a permissão **Abrir e fechar programas**, que já existia.

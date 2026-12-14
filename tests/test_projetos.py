@@ -194,6 +194,15 @@ def test_binario_remoto_nao_depende_do_path_local() -> None:
     assert binario_claude("vps-claude") == REMOTE_CLAUDE_SHELL
 
 
+def test_seletor_orca_com_pasta_comum() -> None:
+    from jarvis.projetos.motor import seletor_orca
+
+    assert seletor_orca("C:/repos/equipe-dados") == "path:C:/repos/equipe-dados"
+    assert seletor_orca("/home/claude/paperclip") == "path:/home/claude/paperclip"
+    assert seletor_orca("") == "active"
+    assert seletor_orca("path:/home/x") == "path:/home/x"
+
+
 def test_motor_sem_orca_avisa() -> None:
     motor = Motor(orca="orca-que-nao-existe")
     with pytest.raises(MotorIndisponivel):
@@ -395,17 +404,15 @@ def test_transporte_ssh_vence_o_ambiente_orca(cofre: Cofre) -> None:
     assert motor.lancados[0][1] == "/home/claude/paperclip"
 
 
-def test_destino_remoto_sem_host_ambiente_e_recusado(cofre: Cofre) -> None:
+def test_projeto_local_com_pasta_roda_na_local(cofre: Cofre) -> None:
     cofre.cria_projeto("paperclip", contexto="## Execucao\n- **Pasta:** /home/claude/paperclip\n")
     motor = _MotorFalso()
     servico = _servico(cofre, motor)
     orcamento = servico.resolve("rode os testes", projeto="paperclip")
     assert orcamento is not None
-    orcamento.destino = "vps-claude"
     resultado = servico.executa(orcamento)
-    assert resultado.ok is False
-    assert "Contexto.md" in resultado.fala
-    assert motor.lancados == []
+    assert resultado.ok is True
+    assert motor.lancados[0][1] == "/home/claude/paperclip"
 
 
 def test_acao_bloqueada_nao_refaz_quando_o_senhor_diz_nao(cofre: Cofre) -> None:
@@ -505,6 +512,20 @@ def test_ferramenta_pergunta_o_projeto_quando_falta(cofre: Cofre) -> None:
     saida = ferramenta.delegar_tarefa("arrume o bug")
     assert "jarvis" in saida
     assert motor.lancados == []  # perguntou, nao executou
+
+
+def test_ferramenta_registra_projeto_novo(cofre: Cofre) -> None:
+    from jarvis.config import Settings
+    from jarvis.tools.projeto_tools import ProjetoTools
+
+    motor = _MotorFalso()
+    servico = _servico(cofre, motor)
+    ferramenta = ProjetoTools(Settings(api_key="x"), servico)
+    saida = ferramenta.registrar_projeto("paperclip", "Projeto novo.", "C:/repos/paperclip")
+    assert "paperclip" in saida
+    assert cofre.lista_projetos() == ["paperclip"]
+    contexto = (cofre.pasta_projetos / "paperclip" / NOTA_CONTEXTO).read_text(encoding="utf-8")
+    assert "C:/repos/paperclip" in contexto
 
 
 def test_ferramenta_executa_com_o_projeto_confirmado(cofre: Cofre) -> None:

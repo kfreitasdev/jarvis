@@ -326,6 +326,11 @@ pedido é grande demais para uma conversa, o Jarvis usa um **motor de tarefas**:
 - O caminho do cofre do Obsidian, se não for o padrão:
   `JARVIS_COFRE_OBSIDIAN=` no `.env` (veja [Avançado](#avançado-desenvolvedores)).
 
+**Criando o projeto:** o projeto do Obsidian se cria pela conversa. Diga "cria o projeto
+equipe-dados na pasta C:\repos\quanta-dev\equipe-dados" e o Jarvis cria a pasta do projeto no
+cofre (`Contexto.md`, `Decisoes.md`, `Tarefas.md`) guardando a pasta de trabalho. A partir
+daí, "roda os testes do projeto equipe-dados" já encontra o destino certo.
+
 **Se o projeto trabalha numa VPS:** declare o destino na nota `Contexto.md`:
 
 ```md

@@ -36,6 +36,7 @@ EXPECTED_NAMES = [
     "draft_email",
     # motor de tarefas (agente no terminal do projeto)
     "delegar_tarefa",
+    "registrar_projeto",
 ]
 
 

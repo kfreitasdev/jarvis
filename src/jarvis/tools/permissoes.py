@@ -100,6 +100,8 @@ EXIGENCIAS: Mapping[str, tuple[str, Any] | None] = types.MappingProxyType(
         "delete_to_trash": _EXCLUIR,
         # motor de tarefas: o agente roda num terminal novo (local ou remoto)
         "delegar_tarefa": _MOTOR,
+        # memoria do projeto: registrar projeto e consultar as notas do cofre
+        "registrar_projeto": (CHAVE_OBSERVATORIO, True),
     }
 )
 
@@ -123,6 +125,7 @@ NOMES_AMIGAVEIS: Mapping[str, str] = types.MappingProxyType(
         "write_word_document": "criar documentos do Word",
         "delete_to_trash": "mandar arquivos para a Lixeira",
         "delegar_tarefa": "encaminhar tarefas para um agente",
+        "registrar_projeto": "registrar projetos na memória do Obsidian",
     }
 )
 NOME_DESCONHECIDO = "ação desconhecida"

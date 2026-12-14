@@ -217,6 +217,16 @@ class ServicoProjetos:
         """Nomes dos projetos que o cofre conhece."""
         return self.cofre.lista_projetos()
 
+    def registra_pasta(self, projeto: str, pasta: str) -> bool:
+        """Acrescenta a pasta de trabalho na nota de contexto do projeto.
+
+        A nota existente nunca e' sobrescrita: a pasta entra como uma entrada nova.
+        """
+        if not pasta.strip():
+            return False
+        linhas = ["## Execucao", "", f"- **Pasta:** {pasta.strip()}"]
+        return self.cofre.acrescenta(projeto, NOTA_CONTEXTO, "\n".join(linhas))
+
     def candidatos(self, pedido: str, worktree: str = "") -> list[Candidato]:
         """Monta os candidatos de projeto para uma tarefa.
 
@@ -301,12 +311,14 @@ class ServicoProjetos:
         if projeto is not None:
             contexto = self._texto_do_contexto(projeto)
         destino = destino_do_texto(contexto)
+        # A pasta do projeto e' o destino padrao: sem ela, o Orca usaria a pasta ativa.
+        pasta = destino.pasta or escolhido.pasta
         return Orcamento(
             projeto=escolhido.nome,
             pedido=pedido,
-            worktree=escolhido.worktree or destino.pasta or worktree,
-            pasta=escolhido.pasta,
-            destino=destino.rotulo() if destino.remoto else (escolhido.pasta or "local"),
+            worktree=escolhido.worktree or pasta or worktree,
+            pasta=pasta,
+            destino=destino.rotulo() if destino.remoto else (pasta or "local"),
             ambiente=destino.ambiente,
             contexto=contexto,
             host=destino.host,
@@ -387,10 +399,9 @@ class ServicoProjetos:
             O resultado, com a fala para o senhor.
         """
         pedido = self.monta_pedido(orcamento)
-        remoto = bool(orcamento.ambiente or orcamento.host) or orcamento.destino not in (
-            "",
-            "local",
-        )
+        # Remoto = o projeto declarou um host (Orca ou SSH). O ``destino`` e' um rotulo
+        # do lugar e pode ser uma pasta local: nao decide nada.
+        remoto = bool(orcamento.ambiente or orcamento.host)
         if remoto:
             if not self._permitido(CHAVE_VPS):
                 return Resultado(ok=False, fala=self._recusa(CHAVE_VPS))
